@@ -1,0 +1,28 @@
+[project]
+name = "e-commerce-store"
+version = "0.0.1"
+description = "E-commerce store project"
+readme = "README.md"
+authors = [{ name = "Ertan Tunç Türk", email = "turke@mef.edu.tr" }]
+requires-python = ">=3.14"
+dependencies = ["beautifulsoup4>=4.15.0"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["backend"]
+
+[tool.pytest.ini_options]
+pythonpath = ["backend"]
+testpaths = ["backend/tests"]
+asyncio_mode = "auto"
+
+[[tool.ty.overrides]]
+include = ["backend/tests/**"]
+
+[tool.ty.overrides.rules]
+invalid-argument-type = "ignore"
+invalid-assignment = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"

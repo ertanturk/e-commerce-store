@@ -1,0 +1,56 @@
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = "."
+module-name = "src"
+
+[project]
+name = "backend"
+version = "0.0.1"
+description = "Backend API Server"
+authors = [{ name = "Ertan Tunç Türk", email = "turke@mef.edu.tr" }]
+requires-python = ">=3.14"
+dependencies = [
+    "aioodbc>=0.5.0",
+    "argon2-cffi>=25.1.0",
+    "fastapi>=0.165.0",
+    "pydantic[email]>=2.14.4",
+    "pydantic-settings>=2.16.3",
+    "pyjwt>=2.15.1",
+    "pyodbc>=5.5.0",
+    "sqlalchemy[asyncio]>=2.1.9",
+    "uvicorn[standard]>=0.54.0",
+    "httpx>=0.28.1",
+    "aiosqlite>=0.22.1",
+    "jinja2>=3.1.6",
+]
+
+[dependency-groups]
+dev = [
+    "bandit>=1.9.4",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+    "ty>=0.0.108",
+    "uv>=0.13.9",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004"]
+
+[tool.ty.environment]
+python = "../.venv"
+
+[[tool.ty.overrides]]
+include = ["tests/**"]
+
+
+[tool.ty.overrides.rules]
+invalid-argument-type = "ignore"
+invalid-assignment = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"

@@ -1,0 +1,55 @@
+{% extends "base.html" %} {% block title %}Home | ShopEase{% endblock %} {%
+block content %}
+
+<section class="hero">
+    <div class="hero-content">
+        <p class="eyebrow">WELCOME TO SHOEASE</p>
+
+        <h1>Smart Shopping.<br />Better Living.</h1>
+
+        <p>Discover products that make your everyday life better.</p>
+
+        <a href="/products" class="primary-button"> Explore Products </a>
+    </div>
+</section>
+
+<section class="featured">
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow">OUR COLLECTION</p>
+            <h2>Featured Products</h2>
+        </div>
+
+        <a href="/products">View all products →</a>
+    </div>
+
+    <div class="product-grid">
+        {% for product in products %}
+
+        <article class="product-card">
+            <div class="product-image">
+                {% if product.primary_image_url %}
+                <img
+                    src="{{ product.primary_image_url }}"
+                    alt="{{ product.name }}"
+                />
+                {% else %}
+                <span>No image available</span>
+                {% endif %}
+            </div>
+
+            <div class="product-info">
+                <h3>{{ product.name }}</h3>
+                <p class="price">{{ product.starting_price }} ₺</p>
+            </div>
+        </article>
+
+        {% else %}
+
+        <p>No products are available yet.</p>
+
+        {% endfor %}
+    </div>
+</section>
+
+{% endblock %}

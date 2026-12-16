@@ -1,0 +1,13 @@
+from typing import Final
+
+HTTP_200_OK: Final = 200
+HTTP_201_CREATED: Final = 201
+HTTP_401_UNAUTHORIZED: Final = 401
+HTTP_409_CONFLICT: Final = 409
+HTTP_403_FORBIDDEN: Final = 403
+HTTP_404_NOT_FOUND: Final = 404
+HTTP_500_INTERNAL_SERVER_ERROR: Final = 500
+
+# Backward-compatible names retained while router imports are migrated.
+HTTP_402_CONFLICT: Final = HTTP_409_CONFLICT
+HTTP_501_INTERNAL_SERVER_ERROR: Final = HTTP_500_INTERNAL_SERVER_ERROR
