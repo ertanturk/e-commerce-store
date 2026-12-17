@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Telefonlarım — {{ brand_name }}{% endblock %}
+{% block content %}
+<section class="section account-page">
+  <p class="eyebrow">HESAP MERKEZİ</p>
+  <h1>Telefonlarım</h1>
+  {% include "pages/account/nav.html" %}
+  {% if request.query_params.get('saved') %}<div class="notice notice-success" role="status">Telefon bilgileriniz kaydedildi.</div>{% endif %}
+  {% if request.query_params.get('deleted') %}<div class="notice notice-success" role="status">Telefon numarası kaldırıldı.</div>{% endif %}
+  {% if error %}<div class="notice notice-danger" role="alert">{{ error }}</div>{% endif %}
+
+  <section class="content-card account-form-card" aria-labelledby="phone-add-title">
+    <div class="card-heading">
+      <div><p class="eyebrow">İLETİŞİM</p><h2 id="phone-add-title">Telefon ekle</h2></div>
+      <p>Hesabınızda kullanacağınız yeni bir numara ekleyin.</p>
+    </div>
+    <form action="/account/phones" method="post" class="auth-form account-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="account-fields account-fields-two">
+        <div class="form-field">
+          <label for="calling-code">Ülke arama kodu</label>
+          <input id="calling-code" name="calling_code" inputmode="numeric" pattern="[0-9]{1,3}" value="{{ form_values.get('calling_code', '90') }}" required />
+          {% if field_errors.get('calling_code') %}<small class="field-error">{{ field_errors.calling_code }}</small>{% endif %}
+        </div>
+        <div class="form-field">
+          <label for="phone-number">Telefon numarası</label>
+          <input id="phone-number" name="phone_number" type="tel" autocomplete="tel-national" value="{{ form_values.get('phone_number', '') }}" required />
+          {% if field_errors.get('phone_number') %}<small class="field-error">{{ field_errors.phone_number }}</small>{% endif %}
+        </div>
+      </div>
+      <label class="checkbox-field"><input type="checkbox" name="is_primary" {% if form_values.get('is_primary') in ['on', 'true', '1'] %}checked{% endif %} /> <span>Birincil telefon olarak ayarla</span></label>
+      <div class="form-actions"><button class="button" type="submit">Telefon ekle</button></div>
+    </form>
+  </section>
+
+  <section class="address-list" aria-labelledby="phone-list-title">
+    <div class="section-heading"><div><p class="eyebrow">HESAP GÜVENLİĞİ</p><h2 id="phone-list-title">Kayıtlı numaralar</h2></div></div>
+    {% if phones %}
+      <div class="account-record-list">
+      {% for phone in phones %}
+        <article class="content-card account-record-card phone-record-card">
+          <span class="phone-card-icon" aria-hidden="true">☎</span>
+          <div class="record-main"><p class="record-label">Telefon numarası</p><h3>+{{ phone.calling_code }} {{ phone.phone_number }}</h3></div>
+          {% if phone.is_primary %}<span class="status-badge">Birincil numara</span>{% endif %}
+          <div class="inline-actions">
+            {% if not phone.is_primary %}<form action="/account/phones/{{ phone.phone_id }}/primary" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button class="text-button" type="submit">Birincil yap</button></form>{% endif %}
+            <form action="/account/phones/{{ phone.phone_id }}/delete" method="post" onsubmit="return confirm('Bu telefon numarasını kaldırmak istediğinizden emin misiniz?')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button class="text-button text-button-danger" type="submit">Kaldır</button></form>
+          </div>
+        </article>
+      {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state account-empty"><h3>Henüz telefon eklenmedi</h3><p>Telefon numaranız e-posta dışındaki hesap iletişim ihtiyaçlarında kullanılır.</p></div>
+    {% endif %}
+  </section>
+</section>
+{% endblock %}

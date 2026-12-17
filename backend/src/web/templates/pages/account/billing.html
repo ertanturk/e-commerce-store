@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Fatura bilgileri — {{ brand_name }}{% endblock %}
+{% block content %}
+<section class="section account-page">
+    <p class="eyebrow">HESAP MERKEZİ</p>
+    <h1>Fatura Bilgileri</h1>
+    <p>E-arşiv faturalarınızda kullanılacak bilgileri yönetin.</p>
+    {% include "pages/account/nav.html" %}
+    {% if request.query_params.get('saved') %}<div class="notice notice-success" role="status">Fatura profiliniz kaydedildi.</div>{% endif %}
+    {% if error %}<div class="notice notice-danger" role="alert">{{ error }}</div>{% endif %}
+
+    {% if earchive %}
+    <section class="content-card billing-profile-card" aria-labelledby="billing-profile-title">
+        <div class="billing-profile-heading">
+            <div><p class="eyebrow">KAYITLI BİLGİLER</p><h2 id="billing-profile-title">Fatura profiliniz</h2></div>
+            <span class="billing-type-badge">{{ "Bireysel" if earchive.customer_type == "Individual" else "Şirket" }}</span>
+        </div>
+        <dl class="billing-profile-grid">
+            <div><dt>Fatura türü</dt><dd>{{ "Bireysel" if earchive.customer_type == "Individual" else "Şirket" }}</dd></div>
+            {% if earchive.customer_type == "Individual" %}
+            <div><dt>T.C. kimlik numarası</dt><dd>{{ earchive.tc_no or "—" }}</dd></div>
+            {% else %}
+            <div><dt>Şirket unvanı</dt><dd>{{ earchive.company_title or "—" }}</dd></div>
+            <div><dt>Vergi dairesi</dt><dd>{{ earchive.tax_office or "—" }}</dd></div>
+            <div><dt>Vergi numarası</dt><dd>{{ earchive.tax_number or "—" }}</dd></div>
+            {% endif %}
+        </dl>
+    </section>
+    <details class="content-card billing-editor" {% if field_errors %}open{% endif %}>
+        <summary><span><strong>Fatura bilgilerini düzenle</strong><small>Kayıtlı profilinizde değişiklik yapın.</small></span><span class="billing-edit-action">Düzenle</span></summary>
+    {% else %}
+    <div class="account-empty billing-empty"><h2>Henüz fatura profili yok</h2><p>E-arşiv faturası için fatura türünüzü seçip bilgilerinizi ekleyin.</p></div>
+    {% endif %}
+
+    <form action="/account/billing" method="post" class="{% if not earchive %}content-card {% endif %}auth-form account-form account-form-card billing-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="form-field billing-type-field">
+            <label for="customer_type">Fatura türü</label>
+            <select id="customer_type" name="customer_type" data-billing-type required>
+                {% if form_values.get('customer_type') == 'Company' %}
+                <option value="Individual">Bireysel</option><option value="Company" selected>Şirket</option>
+                {% else %}
+                <option value="Individual" selected>Bireysel</option><option value="Company">Şirket</option>
+                {% endif %}
+            </select>
+            {% if field_errors.get('customer_type') %}<small class="field-error">{{ field_errors.customer_type }}</small>{% endif %}
+        </div>
+        <p class="card-intro">Seçtiğiniz fatura türü için gerekli bilgileri tamamlayın.</p>
+        <section class="billing-fields" data-billing-fields="Individual" aria-labelledby="individual-billing-title">
+            <h2 id="individual-billing-title">Bireysel fatura bilgileri</h2>
+            <div class="form-field"><label for="tc_no">T.C. kimlik numarası</label><input id="tc_no" name="tc_no" inputmode="numeric" maxlength="11" value="{{ form_values.tc_no }}" />{% if field_errors.tc_no %}<small class="field-error">{{ field_errors.tc_no }}</small>{% endif %}</div>
+        </section>
+        <section class="billing-fields" data-billing-fields="Company" aria-labelledby="company-billing-title">
+            <h2 id="company-billing-title">Şirket fatura bilgileri</h2>
+            <div class="account-fields account-fields-two">
+                <div class="form-field"><label for="company_title">Şirket unvanı</label><input id="company_title" name="company_title" value="{{ form_values.company_title }}" />{% if field_errors.company_title %}<small class="field-error">{{ field_errors.company_title }}</small>{% endif %}</div>
+                <div class="form-field"><label for="tax_office">Vergi dairesi</label><input id="tax_office" name="tax_office" value="{{ form_values.tax_office }}" />{% if field_errors.tax_office %}<small class="field-error">{{ field_errors.tax_office }}</small>{% endif %}</div>
+                <div class="form-field"><label for="tax_number">Vergi numarası</label><input id="tax_number" name="tax_number" inputmode="numeric" maxlength="10" value="{{ form_values.tax_number }}" />{% if field_errors.tax_number %}<small class="field-error">{{ field_errors.tax_number }}</small>{% endif %}</div>
+            </div>
+        </section>
+        <div class="form-actions"><button class="button" type="submit">{{ "Fatura bilgilerini güncelle" if earchive else "Fatura bilgilerini kaydet" }}</button></div>
+    </form>
+    {% if earchive %}</details>{% endif %}
+</section>
+{% endblock %}

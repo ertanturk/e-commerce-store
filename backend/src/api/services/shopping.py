@@ -93,7 +93,7 @@ class ShoppingService:
             items: list[CartItemDetailResponse] = []
             subtotal = Decimal("0.00")
             items_total = Decimal("0.00")
-            for cart_item, variant, product, _image in rows:
+            for cart_item, variant, product, image in rows:
                 if variant is None or product is None:
                     continue
                 base_price = Decimal(variant.base_price)
@@ -113,6 +113,7 @@ class ShoppingService:
                         variant_id=variant.variant_id,
                         product_id=product.product_id,
                         product_name=product.name,
+                        primary_image_url=image.image_url if image else None,
                         color=variant.color,
                         size=variant.size,
                         sku=variant.sku,
@@ -297,6 +298,7 @@ class ShoppingService:
                     variant_id=variant.variant_id,
                     product_id=product.product_id,
                     product_name=product.name,
+                    primary_image_url=image.image_url if image else None,
                     color=variant.color,
                     size=variant.size,
                     base_price=variant.base_price,
@@ -306,7 +308,7 @@ class ShoppingService:
                     ),
                     added_at=item.added_at,
                 )
-                for item, variant, product in rows
+                for item, variant, product, image in rows
             ]
             return WishlistResponse(wishlist_id=wishlist.wishlist_id, items=items)
         except NotFoundException:

@@ -14,7 +14,7 @@ package = false
 members = ["backend"]
 
 [tool.pytest.ini_options]
-pythonpath = ["backend"]
+pythonpath = ["backend", "."]
 testpaths = ["backend/tests"]
 asyncio_mode = "auto"
 

@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from decimal import Decimal
 from typing import Literal
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.database.models.main.main_model import Order, Payment
@@ -49,7 +49,7 @@ async def create_charge_payment(
         Payment.type == "Charge",
         Payment.status.in_(["Pending", "Succeeded", "Refunded"]),
     )
-    if await session.scalar(select(active_charge)):
+    if await session.scalar(select(literal(True)).where(active_charge)):
         return None
     if order.total_price <= 0:
         return None
@@ -107,7 +107,9 @@ async def get_refundable_charge(
     if parent is None or amount <= 0 or amount != parent.amount:
         return None
     has_refund = await session.scalar(
-        select(exists().where(Payment.parent_payment_id == payment_id))
+        select(literal(True)).where(
+            exists().where(Payment.parent_payment_id == payment_id)
+        )
     )
     return None if has_refund else parent
 

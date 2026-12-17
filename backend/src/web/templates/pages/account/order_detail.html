@@ -1,0 +1,296 @@
+{% extends "base.html" %} {% block title %}Sipariş {{ detail.order.order_number
+}} — {{ brand_name }}{% endblock %} {% block content %}
+<section class="section account-page">
+    <p class="eyebrow">SİPARİŞ DETAYI</p>
+    <h1>{{ detail.order.order_number }}</h1>
+    {% include "pages/account/nav.html" %} {% if refund_status == "success" %}
+    <div class="notice notice-success" role="status">
+        Tam tutarlı iade mock ödeme sağlayıcısı tarafından onaylandı ve
+        siparişinize kaydedildi.
+    </div>
+    {% elif refund_status == "unavailable" %}
+    <div class="notice notice-warning" role="status">
+        Bu ödeme şu anda iade edilemiyor. Ödeme durumunu kontrol edip yeniden
+        deneyin.
+    </div>
+    {% elif refund_status == "failed" %}
+    <div class="notice notice-danger" role="alert">
+        İade sağlayıcıda tamamlanamadı. Sipariş durumunuz değiştirilmedi; lütfen
+        daha sonra yeniden deneyin.
+    </div>
+    {% endif %}
+
+    <div class="content-card order-detail-card">
+        <div class="order-overview" aria-label="Sipariş özeti">
+            <div class="order-overview-item">
+                <span>Sipariş tarihi</span>
+                <strong
+                    >{{ detail.order.created_at.strftime('%d.%m.%Y %H:%M')
+                    }}</strong
+                >
+            </div>
+            <div class="order-overview-item">
+                <span>Durum</span>
+                <strong class="order-status-chip"
+                    >{{ status_labels.get(detail.order.status,
+                    detail.order.status) }}</strong
+                >
+            </div>
+            <div class="order-overview-item">
+                <span>Toplam</span>
+                <strong>{{ '%.2f'|format(detail.order.total_price) }} ₺</strong>
+            </div>
+        </div>
+
+        {% if detail.payments %}
+        <section
+            class="order-payment-section"
+            aria-labelledby="order-payment-title"
+        >
+            <h2 id="order-payment-title">Ödeme ve iadeler</h2>
+            {% set refunded_charge_ids = [] %} {% for payment in detail.payments
+            %} {% if payment.type == "Refund" and payment.parent_payment_id %}
+            {% set _ = refunded_charge_ids.append(payment.parent_payment_id) %}
+            {% endif %} {% endfor %}
+            <div class="order-payment-list">
+                {% for payment in detail.payments %}
+                <article class="order-payment-card">
+                    <div>
+                        <p class="eyebrow">
+                            {% if payment.type == "Refund" %}İADE{% else
+                            %}ÖDEME{% endif %}
+                        </p>
+                        <h3>
+                            {% if payment.type == "Refund" %}Ödeme iadesi{% else
+                            %}{{ payment.method }}{% endif %}
+                        </h3>
+                        <p class="order-payment-date">
+                            {{ payment.created_at.strftime('%d.%m.%Y %H:%M') }}
+                        </p>
+                    </div>
+                    <div class="order-payment-result">
+                        <span
+                            class="order-history-status"
+                            data-status="{{ payment.status }}"
+                            >{{ status_labels.get(payment.status,
+                            payment.status) }}</span
+                        >
+                        <strong>{{ '%.2f'|format(payment.amount) }} ₺</strong>
+                    </div>
+                </article>
+                {% if payment.type == "Charge" and payment.status == "Succeeded"
+                and payment.payment_id not in refunded_charge_ids %}
+                <form
+                    class="order-refund-form"
+                    action="/account/orders/{{ detail.order.order_id }}/refunds/{{ payment.payment_id }}"
+                    method="post"
+                >
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="{{ csrf_token }}"
+                    />
+                    <p>
+                        Bu ödeme için tam tutarlı iade başlatabilirsiniz. İade,
+                        mock ödeme sağlayıcısının onayına göre kaydedilir.
+                    </p>
+                    <button class="button button-outline" type="submit">
+                        Tam tutarı iade et
+                    </button>
+                </form>
+                {% endif %} {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        <h2 class="order-section-title">Sipariş kalemleri</h2>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Ürün</th>
+                        <th>Varyant</th>
+                        <th>Adet</th>
+                        <th>Birim tutar</th>
+                        <th>Toplam</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in detail.items %}
+                    <tr>
+                        <td>{{ item.product_name_snapshot }}</td>
+                        <td>
+                            {{ item.color_snapshot or '—' }} / {{
+                            item.size_snapshot or '—' }}
+                        </td>
+                        <td>{{ item.quantity }}</td>
+                        <td>{{ '%.2f'|format(item.unit_price) }} ₺</td>
+                        <td>{{ '%.2f'|format(item.total_price) }} ₺</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <section
+            class="order-address-section"
+            aria-labelledby="order-address-title"
+        >
+            <h2 id="order-address-title">Teslimat ve fatura</h2>
+            <div class="order-address-grid">
+                <section
+                    class="order-address-card"
+                    aria-labelledby="shipping-snapshot-title"
+                >
+                    <p class="eyebrow" id="shipping-snapshot-title">
+                        TESLİMAT ADRESİ
+                    </p>
+                    {% if shipping_snapshot.get('recipient_name') %}
+                    <h3>{{ shipping_snapshot.get('recipient_name') }}</h3>
+                    {% endif %} {% if shipping_snapshot.get('title') %}
+                    <p class="order-address-label">
+                        {{ shipping_snapshot.get('title') }}
+                    </p>
+                    {% endif %} {% if shipping_snapshot.get('recipient_phone')
+                    %}
+                    <p class="order-address-phone">
+                        {{ shipping_snapshot.get('recipient_phone') }}
+                    </p>
+                    {% endif %} {% if shipping_snapshot.get('street') or
+                    shipping_snapshot.get('building_no') %}
+                    <address>
+                        {{ shipping_snapshot.get('street', '') }} {{
+                        shipping_snapshot.get('building_no', '') }}{% if
+                        shipping_snapshot.get('apartment_no') %}, Daire {{
+                        shipping_snapshot.get('apartment_no') }}{% endif %}<br />
+                        {{ shipping_snapshot.get('neighborhood', '') }}{% if
+                        shipping_snapshot.get('district') %}, {{
+                        shipping_snapshot.get('district') }}{% endif %}{% if
+                        shipping_snapshot.get('province') %}, {{
+                        shipping_snapshot.get('province') }}{% endif %}<br />
+                        {{ shipping_snapshot.get('zip_code', '') }}{% if
+                        shipping_snapshot.get('country') %} {{
+                        shipping_snapshot.get('country') }}{% endif %}
+                    </address>
+                    {% elif shipping_snapshot.get('raw') %}
+                    <p>{{ shipping_snapshot.get('raw') }}</p>
+                    {% endif %}
+                </section>
+                <section
+                    class="order-address-card"
+                    aria-labelledby="billing-snapshot-title"
+                >
+                    <p class="eyebrow" id="billing-snapshot-title">
+                        FATURA BİLGİLERİ
+                    </p>
+                    {% if billing_snapshot.get('company_title') %}
+                    <h3>{{ billing_snapshot.get('company_title') }}</h3>
+                    {% elif billing_snapshot.get('recipient_name') %}
+                    <h3>{{ billing_snapshot.get('recipient_name') }}</h3>
+                    {% elif billing_snapshot.get('raw') %}
+                    <h3>{{ billing_snapshot.get('raw') }}</h3>
+                    {% else %}
+                    <h3>Bireysel fatura</h3>
+                    {% endif %} {% if detail.order.billing_tc_no or
+                    billing_snapshot.get('tax_office') or
+                    billing_snapshot.get('tax_number') %}
+                    <dl class="order-tax-details">
+                        {% if detail.order.billing_tc_no %}
+                        <div>
+                            <dt>T.C. kimlik numarası</dt>
+                            <dd>{{ detail.order.billing_tc_no }}</dd>
+                        </div>
+                        {% endif %} {% if billing_snapshot.get('tax_office') %}
+                        <div>
+                            <dt>Vergi dairesi</dt>
+                            <dd>{{ billing_snapshot.get('tax_office') }}</dd>
+                        </div>
+                        {% endif %} {% if billing_snapshot.get('tax_number') %}
+                        <div>
+                            <dt>Vergi numarası</dt>
+                            <dd>{{ billing_snapshot.get('tax_number') }}</dd>
+                        </div>
+                        {% endif %}
+                    </dl>
+                    {% endif %} {% set billing_address =
+                    billing_snapshot.get('billing_address') %} {% if
+                    billing_address %} {% if
+                    billing_snapshot.get('recipient_phone') %}
+                    <p class="order-address-phone">
+                        {{ billing_snapshot.get('recipient_phone') }}
+                    </p>
+                    {% endif %}
+                    <address>
+                        {{ billing_address.get('street', '') }} {{
+                        billing_address.get('building_no', '') }}{% if
+                        billing_address.get('apartment_no') %}, Daire {{
+                        billing_address.get('apartment_no') }}{% endif %}<br />
+                        {{ billing_address.get('neighborhood', '') }}{% if
+                        billing_address.get('district') %}, {{
+                        billing_address.get('district') }}{% endif %}{% if
+                        billing_address.get('province') %}, {{
+                        billing_address.get('province') }}{% endif %}<br />
+                        {{ billing_address.get('zip_code', '') }}{% if
+                        billing_address.get('country') %} {{
+                        billing_address.get('country') }}{% endif %}
+                    </address>
+                    {% endif %}
+                </section>
+            </div>
+        </section>
+
+        {% if detail.shipments %}
+        <section
+            class="order-shipment-section"
+            aria-labelledby="order-shipment-title"
+        >
+            <h2 id="order-shipment-title">Kargo bilgileri</h2>
+            <ul class="order-shipment-list">
+                {% for shipment in detail.shipments %}
+                <li class="order-shipment-card">
+                    <div class="order-shipment-main">
+                        <div class="order-shipment-copy">
+                            <p class="eyebrow">
+                                {% if shipment.type == "Return" %}İADE KARGOSU{%
+                                else %}KARGO GÖNDERİSİ{% endif %}
+                            </p>
+                            <h3>{{ shipment.carrier }}</h3>
+                            {% if shipment.tracking_number %}
+                            <p class="order-shipment-tracking">
+                                <span>Takip numarası</span
+                                ><strong>{{ shipment.tracking_number }}</strong>
+                            </p>
+                            {% else %}
+                            <p class="order-shipment-tracking">
+                                Takip numarası henüz oluşturulmadı.
+                            </p>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="order-shipment-actions">
+                        <span
+                            class="order-history-status"
+                            data-status="{{ shipment.status }}"
+                            >{{ status_labels.get(shipment.status,
+                            shipment.status) }}</span
+                        >
+                        {% if shipment.tracking_url %}
+                        <a
+                            class="text-link"
+                            href="{{ shipment.tracking_url }}"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            >Kargoyu takip et
+                            <span aria-hidden="true">↗</span></a
+                        >
+                        {% endif %}
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+        </section>
+        {% endif %}
+    </div>
+    <p><a class="text-link" href="/account/orders">← Siparişlerime dön</a></p>
+</section>
+{% endblock %}

@@ -26,7 +26,11 @@ from src.database.models.main.main_model import (
 )
 from src.database.repositories.main import order_repository
 from src.main import app
-from src.schemas.order import CheckoutRequest, OrderListQuery, UpdateOrderStatusRequest
+from src.schemas.order import (
+    CheckoutRequest,
+    OrderListQuery,
+    UpdateOrderStatusRequest,
+)
 from src.utils.exceptions.exceptions import (
     ConflictException,
     ForbiddenException,
@@ -99,6 +103,30 @@ async def service(
     )
 
 
+@pytest.mark.asyncio
+async def test_admin_sales_summary_aggregates_paid_sales_and_seven_day_trend(
+    service, monkeypatch
+):
+    _patch_person_lookup(monkeypatch, _person(role="Admin"))
+    current = datetime.now(UTC).replace(tzinfo=None)
+    product_result = SimpleNamespace(all=lambda: [("Studio lamp", 4)])
+    trend_result = SimpleNamespace(all=lambda: [(current, Decimal("125.50"))])
+    service.main_database = SimpleNamespace(
+        scalar=AsyncMock(side_effect=[Decimal("125.50"), 1, 4]),
+        execute=AsyncMock(side_effect=[product_result, trend_result]),
+    )
+
+    summary = await service.admin_sales_summary("admin-token")
+
+    assert summary.paid_orders == 1
+    assert summary.units_sold == 4
+    assert summary.net_sales == Decimal("125.50")
+    assert len(summary.daily_sales) == 7
+    assert summary.daily_sales[-1].revenue == Decimal("125.50")
+    assert summary.top_products[0].name == "Studio lamp"
+    assert summary.top_products[0].units_sold == 4
+
+
 @pytest.mark.parametrize(
     ("payload", "field"),
     [
@@ -106,7 +134,9 @@ async def service(
         ({"shipping_address_id": 1, "coupon_code": "x" * 51}, "coupon_code"),
     ],
 )
-def test_checkout_request_validation(payload: dict[str, object], field: str) -> None:
+async def test_checkout_request_validation(
+    payload: dict[str, object], field: str
+) -> None:
     with pytest.raises(ValueError) as exc_info:
         CheckoutRequest.model_validate(payload)
     assert field in str(exc_info.value)
@@ -164,7 +194,9 @@ async def test_checkout_service_returns_persisted_contract_and_records_coupon_te
     assert response.items[0].sku_snapshot == "SKU-4"
     assert [event.event_type for event in events[0]] == ["order_placed", "coupon_apply"]
     assert json.loads(events[0][1].metadata_json) == {"coupon_code": "SAVE"}
-    orders_service.checkout_order.assert_awaited_once_with(db_session, 7, 3, "SAVE")
+    orders_service.checkout_order.assert_awaited_once_with(
+        db_session, 7, 3, "SAVE", use_billing_profile=False
+    )
     service.telemetry_database.commit.assert_awaited_once()
     db_session.commit.assert_awaited_once()
 
@@ -763,6 +795,7 @@ async def _seed_sqlite_cart(
     stock: int = 8,
     quantity: int = 2,
     with_coupon: bool = False,
+    with_billing_profile: bool = True,
 ) -> None:
     await db_session.execute(
         text("""INSERT INTO Person
@@ -776,11 +809,12 @@ async def _seed_sqlite_cart(
         (3, 7, 'Home', 'Test Person', '555', 'Türkiye', 'Istanbul', 'Kadikoy',
         'Moda', 'Main St', '1', NULL, '34700', 1)""")
     )
-    await db_session.execute(
-        text("""INSERT INTO eArchive
-        (earchive_id, person_id, customer_type, company_title, tc_no, tax_office, tax_number)
-        VALUES (1, 7, 'Individual', NULL, '12345678901', NULL, NULL)""")
-    )
+    if with_billing_profile:
+        await db_session.execute(
+            text("""INSERT INTO eArchive
+            (earchive_id, person_id, customer_type, company_title, tc_no, tax_office, tax_number)
+            VALUES (1, 7, 'Individual', NULL, '12345678901', NULL, NULL)""")
+        )
     await db_session.execute(
         text("""INSERT INTO Product
         (product_id, category_id, name, slug, description, is_active)
@@ -841,6 +875,61 @@ async def test_sqlite_checkout_persists_snapshots_discount_and_stock(
         assert await session.scalar(select(func.count()).select_from(Order)) == 1
         assert await session.scalar(select(func.count()).select_from(OrderItem)) == 1
         assert await session.scalar(select(func.count()).select_from(CouponUsage)) == 1
+
+
+async def test_sqlite_checkout_without_billing_profile_uses_shipping_address_snapshot(
+    sqlite_engine: AsyncEngine,
+    sqlite_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    await _create_sqlite_orders_schema(sqlite_engine)
+    async with sqlite_session_factory() as session:
+        await _seed_sqlite_cart(session, with_billing_profile=False)
+
+        result = await order_repository.checkout_order(session, 7, 3)
+
+        assert result is not None
+        order, _, _ = result
+        assert json.loads(order.billing_snapshot) == {
+            "customer_type": "Individual",
+            "recipient_name": "Test Person",
+            "recipient_phone": "555",
+            "billing_address": {
+                "country": "Türkiye",
+                "province": "Istanbul",
+                "district": "Kadikoy",
+                "neighborhood": "Moda",
+                "street": "Main St",
+                "building_no": "1",
+                "apartment_no": None,
+                "zip_code": "34700",
+            },
+        }
+        assert order.billing_tc_no is None
+        await session.commit()
+
+
+async def test_sqlite_checkout_with_selected_billing_profile_snapshots_profile(
+    sqlite_engine: AsyncEngine,
+    sqlite_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    await _create_sqlite_orders_schema(sqlite_engine)
+    async with sqlite_session_factory() as session:
+        await _seed_sqlite_cart(session)
+
+        result = await order_repository.checkout_order(
+            session, 7, 3, use_billing_profile=True
+        )
+
+        assert result is not None
+        order, _, _ = result
+        assert json.loads(order.billing_snapshot) == {
+            "customer_type": "Individual",
+            "company_title": None,
+            "tax_office": None,
+            "tax_number": None,
+        }
+        assert order.billing_tc_no == "12345678901"
+        await session.commit()
 
 
 @pytest.mark.parametrize(

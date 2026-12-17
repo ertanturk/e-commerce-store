@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AnyHttpUrl, Field, SecretStr
+from pydantic import AnyHttpUrl, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -69,6 +69,11 @@ class MockSettings(BaseSettings):
         """Return the payment callback URL under the configured API base URL."""
         return f"{str(self.APP_BASE_URL).rstrip('/')}/payments/webhook"
 
+    @property
+    def SHIPMENT_WEBHOOK_URL(self) -> str:
+        """Return the shipment callback URL under the configured API base URL."""
+        return f"{str(self.APP_BASE_URL).rstrip('/')}/shipments/webhook"
+
     model_config = SettingsConfigDict(
         env_file=ENV_PATH, env_file_encoding="utf-8", extra="ignore"
     )
@@ -99,6 +104,35 @@ class OTPSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=ENV_PATH, env_file_encoding="utf-8", extra="ignore"
     )
+
+
+class WebsiteSettings(BaseSettings):
+    """Environment-backed configuration for the server-rendered storefront."""
+
+    BRAND_NAME: str = "Handmade Creations"
+    CONTACT_EMAIL: str = ""
+    WHATSAPP_PHONE_E164: str = ""
+    PUBLIC_SITE_URL: AnyHttpUrl | None = None
+    APP_ENV: str = "development"
+
+    @field_validator("PUBLIC_SITE_URL", mode="before")
+    @classmethod
+    def _empty_public_site_url_is_unset(cls, value: object) -> object:
+        if value is None or str(value).strip().casefold() in {"", "none", "null"}:
+            return None
+        return value
+
+    model_config = SettingsConfigDict(
+        env_file=ENV_PATH,
+        env_file_encoding="utf-8",
+        env_ignore_empty=True,
+        extra="ignore",
+    )
+
+
+@lru_cache(maxsize=1)
+def get_website_settings() -> WebsiteSettings:
+    return WebsiteSettings()
 
 
 @lru_cache(maxsize=1)

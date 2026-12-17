@@ -1,0 +1,33 @@
+{% extends "admin/base.html" %}
+{% block title %}Ürünler{% endblock %}
+{% block section_label %}Ürünler{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><p class="eyebrow">KATALOG</p><h1>Ürünler</h1><p class="muted">Ürünleri oluşturun; varyantlarını, görsellerini ve mağazadaki görünürlüğünü yönetin.</p></div>
+  <span class="page-count">{{ pagination.total_items }} ürün</span>
+</header>
+<section class="panel form-panel">
+  <details>
+    <summary class="section-summary"><span><strong>Ürün oluştur</strong><small>Ürün bilgileri ve ilk varyantı birlikte kaydedilir.</small></span><span class="button button-small">Yeni ürün +</span></summary>
+    <form method="post" action="/admin/products" class="admin-form form-grid"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>Ürün adı<input name="name" required maxlength="255"></label><label>URL kısa adı<input name="slug" required maxlength="255"></label>
+      <label>Kategori<select name="category_id" required><option value="">Kategori seçin</option>{% for category_id, label in category_choices %}<option value="{{ category_id }}">{{ label }}</option>{% endfor %}</select></label>
+      <label>Görünürlük<select name="is_active"><option value="true">Aktif</option><option value="false">Pasif</option></select></label>
+      <label class="form-span">Açıklama<textarea name="description" rows="2"></textarea></label><div class="form-divider form-span">İlk varyant</div>
+      <label>Stok kodu (SKU)<input name="sku" required maxlength="100"></label><label>Renk<input name="color" maxlength="50"></label><label>Beden<input name="size" maxlength="50"></label>
+      <label>Liste fiyatı (₺)<input name="base_price" type="number" min="0.01" step="0.01" required></label><label>İndirimli fiyat (₺)<input name="discount_price" type="number" min="0.01" step="0.01"></label><label>KDV oranı (%)<input name="kdv_rate" type="number" min="0" step="0.01" value="20" required></label><label>Stok adedi<input name="stock" type="number" min="0" value="0" required></label>
+      <div class="form-actions form-span"><button class="button" type="submit">Ürün oluştur</button><span class="muted">Fiyatlar Türk lirası cinsindendir.</span></div>
+    </form>
+  </details>
+</section>
+<section class="panel table-panel">
+  <div class="panel-heading"><div><h2>Ürün kataloğu</h2><p class="chart-subtitle">{{ "Aktif ve pasif" if include_inactive else "Aktif" }} ürünler</p></div></div>
+  <form method="get" action="/admin/products" class="filter-bar"><label class="search-field">Ürün adı veya SKU ile ara<input type="search" name="search" value="{{ search }}" placeholder="Ürünlerde ara"></label><label>Görünürlük<select name="include_inactive"><option value="true" {% if include_inactive %}selected{% endif %}>Aktif ve pasif</option><option value="false" {% if not include_inactive %}selected{% endif %}>Yalnızca aktif</option></select></label><button class="button button-small" type="submit">Uygula</button><a class="text-button" href="/admin/products">Temizle</a></form>
+  {% if products %}
+  <div class="table-wrap"><table><thead><tr><th>Ürün</th><th>Kategori</th><th>Başlangıç fiyatı</th><th>Liste fiyatı</th><th>Durum</th><th>Oluşturulma</th><th></th></tr></thead><tbody>
+  {% for product in products %}<tr><td><a href="/admin/products/{{ product.product_id }}">{{ product.name }}</a><small class="table-secondary">{{ product.slug }}</small></td><td>{{ product.category_id }}</td><td class="numeric">{{ product.starting_price }} ₺</td><td class="numeric">{{ product.base_price }} ₺</td><td><span class="status-badge {{ 'status-paid' if product.is_active else 'status-inactive' }}">{{ "Aktif" if product.is_active else "Pasif" }}</span></td><td>{{ product.created_at }}</td><td><a class="text-button" href="/admin/products/{{ product.product_id }}">Yönet</a></td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<div class="empty-state">Ürün bulunamadı. Filtreleri değiştirin veya yukarıdan ürün ekleyin.</div>{% endif %}
+  <nav class="pagination" aria-label="Ürün sayfaları">{% if pagination.page > 1 %}<a href="?page={{ pagination.page - 1 }}&amp;include_inactive={{ 'true' if include_inactive else 'false' }}{% if search %}&amp;search={{ search|urlencode }}{% endif %}">Önceki</a>{% endif %}<span>Sayfa {{ pagination.page }} / {{ pagination.total_pages or 1 }} · {{ pagination.total_items }} sonuç</span>{% if pagination.page < pagination.total_pages %}<a href="?page={{ pagination.page + 1 }}&amp;include_inactive={{ 'true' if include_inactive else 'false' }}{% if search %}&amp;search={{ search|urlencode }}{% endif %}">Sonraki</a>{% endif %}</nav>
+</section>
+{% endblock %}

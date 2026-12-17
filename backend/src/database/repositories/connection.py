@@ -1,5 +1,8 @@
 from collections.abc import AsyncGenerator
 
+import pyodbc
+from sqlalchemy import event
+from sqlalchemy.dialects.mssql import CHAR
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -30,6 +33,31 @@ main_engine = _create_engine(
     db_settings.MAIN_DB_POOL_SIZE,
     db_settings.MAIN_DB_MAX_OVERFLOW,
 )
+
+
+def _set_fixed_char_input_sizes(
+    inputsizes: dict[object, object],
+    _cursor: object,
+    _statement: str,
+    _parameters: object,
+    _context: object,
+) -> None:
+    """Bind SQL Server CHAR values as fixed-width ODBC CHAR parameters.
+
+    Python strings otherwise get inferred as variable-length VARCHAR values,
+    which Always Encrypted rejects for the CHAR(11) tax-ID columns.
+    """
+    for bind_parameter in inputsizes:
+        column_type = getattr(bind_parameter, "type", None)
+        if isinstance(column_type, CHAR) and column_type.length is not None:
+            inputsizes[bind_parameter] = (
+                pyodbc.SQL_CHAR,
+                column_type.length,
+                0,
+            )
+
+
+event.listen(main_engine.sync_engine, "do_setinputsizes", _set_fixed_char_input_sizes)
 telemetry_engine = _create_engine(
     db_settings.TELEMETRY_DB_NAME,
     db_settings.TELEMETRY_DB_POOL_SIZE,

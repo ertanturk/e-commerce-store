@@ -103,16 +103,15 @@ async def create_shipment_with_items(
 
     shipment.status = "Preparing"
     persisted_items = list(items)
-    async with session.begin_nested():
-        if shipment.type == "Outbound":
-            order.status = "Preparing"
-            order.updated_at = func.sysutcdatetime()
-        session.add(shipment)
-        await session.flush()
-        for item in persisted_items:
-            item.shipment_id = shipment.shipment_id
-        session.add_all(persisted_items)
-        await session.flush()
+    if shipment.type == "Outbound":
+        order.status = "Preparing"
+        order.updated_at = func.sysutcdatetime()
+    session.add(shipment)
+    await session.flush()
+    for item in persisted_items:
+        item.shipment_id = shipment.shipment_id
+    session.add_all(persisted_items)
+    await session.flush()
     return shipment, persisted_items
 
 

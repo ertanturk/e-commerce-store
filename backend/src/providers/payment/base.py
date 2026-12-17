@@ -15,6 +15,7 @@ class PaymentRequest(BaseModel):
     method: Literal["Credit Card", "Bank Transfer", "Debit Card"]
     installment_count: int
     callback_url: AnyHttpUrl
+    return_url: AnyHttpUrl | None = None
 
 
 class RefundRequest(BaseModel):

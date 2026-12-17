@@ -1,0 +1,98 @@
+{% extends "base.html" %} {% block title %}Hesabım — {{ brand_name }}{% endblock
+%} {% block content %}
+<section class="section account-page account-overview">
+    <p class="eyebrow">HESAP MERKEZİ</p>
+    <h1>Merhaba, {{ profile.person.first_name }}.</h1>
+    <p>
+        Hesap bilgilerinizi, adreslerinizi ve siparişlerinizi buradan yönetin.
+    </p>
+    {% include "pages/account/nav.html" %}
+
+    <div class="account-grid">
+        <section
+            class="content-card account-summary-card"
+            aria-labelledby="account-profile-summary"
+        >
+            <p class="eyebrow">HESAP BİLGİLERİ</p>
+            <h2 id="account-profile-summary">Kişisel bilgiler</h2>
+            <p>
+                {{ profile.person.first_name }} {{ profile.person.last_name }}
+            </p>
+            <p>{{ profile.person.email }}</p>
+            <a class="text-link" href="/account/profile"
+                >Bilgilerimi düzenle <span aria-hidden="true">→</span></a
+            >
+        </section>
+        <section
+            class="content-card account-summary-card"
+            aria-labelledby="account-address-summary"
+        >
+            <p class="eyebrow">TESLİMAT</p>
+            <h2 id="account-address-summary">Adreslerim</h2>
+            {% if profile.addresses %}
+            <p>{{ profile.addresses|length }} kayıtlı adres</p>
+            <a class="text-link" href="/account/addresses"
+                >Adresleri yönet <span aria-hidden="true">→</span></a
+            >
+            {% else %}
+            <p>Henüz kayıtlı adresiniz yok.</p>
+            <a class="text-link" href="/account/addresses"
+                >Adres ekle <span aria-hidden="true">→</span></a
+            >
+            {% endif %}
+        </section>
+    </div>
+
+    <section class="content-card" aria-labelledby="account-orders-title">
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">SON HAREKETLER</p>
+                <h2 id="account-orders-title">Siparişlerim</h2>
+            </div>
+            <a class="text-link" href="/account/orders"
+                >Tüm siparişler <span aria-hidden="true">→</span></a
+            >
+        </div>
+        {% if orders.items %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Sipariş no</th>
+                        <th>Tarih</th>
+                        <th>Durum</th>
+                        <th>Tutar</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for order in orders.items %}
+                    <tr>
+                        <td>{{ order.order_number }}</td>
+                        <td>{{ order.created_at.strftime('%d.%m.%Y') }}</td>
+                        <td>
+                            {{ status_labels.get(order.status, order.status) }}
+                        </td>
+                        <td>{{ '%.2f'|format(order.total_price) }} ₺</td>
+                        <td>
+                            <a href="/account/orders/{{ order.order_id }}"
+                                >Detay</a
+                            >
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state account-empty">
+            <h3>Henüz siparişiniz bulunmuyor</h3>
+            <p>İlk siparişiniz burada görünecek.</p>
+            <a class="text-link" href="/creations"
+                >Koleksiyonu keşfedin <span aria-hidden="true">→</span></a
+            >
+        </div>
+        {% endif %}
+    </section>
+</section>
+{% endblock %}

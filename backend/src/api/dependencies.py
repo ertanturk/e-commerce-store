@@ -7,6 +7,7 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database.repositories.connection import get_main_session, get_telemetry_session
+from ..providers.dependencies import get_shipping_provider
 from ..utils.security.argon import Argon2PasswordHasher
 from ..utils.security.jwt import JWTTokenProvider
 from ..utils.security.otp import OTP
@@ -176,7 +177,12 @@ def get_payments_service(
     Returns:
         A payment service bound to these dependencies.
     """
-    return PaymentsService(main_database, telemetry_database, jwt_provider, verifier)
+    shipments = ShipmentsService(
+        main_database, jwt_provider, verifier, get_shipping_provider()
+    )
+    return PaymentsService(
+        main_database, telemetry_database, jwt_provider, verifier, shipments
+    )
 
 
 PaymentsServiceDep = Annotated[PaymentsService, Depends(get_payments_service)]
@@ -212,7 +218,9 @@ def get_shipments_service(
     verifier: Annotated[SignatureVerifier, Depends(get_signature_verifier)],
 ) -> ShipmentsService:
     """Build a shipment service with request-scoped storage and HMAC verification."""
-    return ShipmentsService(main_database, jwt_provider, verifier)
+    return ShipmentsService(
+        main_database, jwt_provider, verifier, get_shipping_provider()
+    )
 
 
 ShipmentsServiceDep = Annotated[ShipmentsService, Depends(get_shipments_service)]

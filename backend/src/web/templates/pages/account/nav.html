@@ -1,0 +1,9 @@
+<nav class="primary-navigation account-navigation" aria-label="Hesap menüsü">
+<a href="/account" {% if account_path == '/account' %}aria-current="page"{% endif %}>Genel bakış</a>
+<a href="/account/profile" {% if account_path == '/account/profile' %}aria-current="page"{% endif %}>Kişisel bilgiler</a>
+<a href="/account/phones" {% if account_path.startswith('/account/phones') %}aria-current="page"{% endif %}>Telefonlarım</a>
+<a href="/account/addresses" {% if account_path.startswith('/account/addresses') %}aria-current="page"{% endif %}>Adreslerim</a>
+<a href="/account/billing" {% if account_path.startswith('/account/billing') %}aria-current="page"{% endif %}>Fatura bilgileri</a>
+<a href="/account/orders" {% if account_path.startswith('/account/orders') %}aria-current="page"{% endif %}>Siparişlerim</a>
+<a href="/account/close" {% if account_path == '/account/close' %}aria-current="page"{% endif %}>Hesabı kapat</a>
+</nav>

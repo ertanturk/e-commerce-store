@@ -2,15 +2,16 @@
 
 import json
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from math import ceil
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...database.models.main.main_model import Address, Order, Person
+from ...database.models.main.main_model import Address, Order, OrderItem, Person
 from ...database.models.telemetry.telemetry_model import Event
 from ...database.repositories.main.order_repository import (
     cancel_order,
@@ -28,6 +29,9 @@ from ...database.repositories.telemetry.session_repository import (
 )
 from ...schemas.common import PaginationResponse
 from ...schemas.order import (
+    AdminSalesDay,
+    AdminSalesSummary,
+    AdminTopProduct,
     CheckoutRequest,
     CheckoutResponse,
     CouponUsageResponse,
@@ -88,6 +92,7 @@ class OrdersService:
                 person.person_id,
                 payload.shipping_address_id,
                 payload.coupon_code,
+                use_billing_profile=payload.use_billing_profile,
             )
             if created is None:
                 raise ConflictException(
@@ -147,6 +152,84 @@ class OrdersService:
         except Exception as exc:
             logger.exception("Failed to list orders")
             raise InternalServerException("Failed to list orders") from exc
+
+    async def admin_sales_summary(self, raw_token: str) -> AdminSalesSummary:
+        """Return all-time sales totals and a seven-day revenue trend for admins."""
+        person = await self._get_person(raw_token)
+        if person.role != "Admin":
+            raise ForbiddenException("Admin role required")
+
+        paid_statuses = ("Paid", "Preparing", "Shipped", "Delivered")
+        try:
+            paid_filter = Order.status.in_(paid_statuses)
+            net_sales = await self.main_database.scalar(
+                select(func.coalesce(func.sum(Order.total_price), 0)).where(paid_filter)
+            )
+            paid_orders = await self.main_database.scalar(
+                select(func.count()).select_from(Order).where(paid_filter)
+            )
+            units_sold = await self.main_database.scalar(
+                select(func.coalesce(func.sum(OrderItem.quantity), 0))
+                .join(Order, Order.order_id == OrderItem.order_id)
+                .where(paid_filter)
+            )
+            product_rows = await self.main_database.execute(
+                select(
+                    OrderItem.product_name_snapshot,
+                    func.sum(OrderItem.quantity).label("units_sold"),
+                )
+                .join(Order, Order.order_id == OrderItem.order_id)
+                .where(paid_filter)
+                .group_by(OrderItem.product_name_snapshot)
+                .order_by(func.sum(OrderItem.quantity).desc())
+                .limit(5)
+            )
+
+            today = datetime.now(UTC).date()
+            first_day = today - timedelta(days=6)
+            trend_rows = await self.main_database.execute(
+                select(Order.created_at, Order.total_price).where(
+                    paid_filter,
+                    Order.created_at
+                    >= datetime.combine(first_day, datetime.min.time()),
+                )
+            )
+            trend: dict[date, list[Decimal]] = {}
+            for order_date, amount in trend_rows.all():
+                day = order_date.date() if isinstance(order_date, datetime) else today
+                totals = trend.setdefault(day, [Decimal("0.00"), Decimal(0)])
+                totals[0] += Decimal(str(amount))
+                totals[1] += Decimal(1)
+
+            daily_sales = [
+                AdminSalesDay(
+                    day=(first_day + timedelta(days=offset)).strftime("%a"),
+                    revenue=trend.get(
+                        first_day + timedelta(days=offset),
+                        [Decimal("0.00"), Decimal(0)],
+                    )[0],
+                    order_count=int(
+                        trend.get(
+                            first_day + timedelta(days=offset),
+                            [Decimal("0.00"), Decimal(0)],
+                        )[1]
+                    ),
+                )
+                for offset in range(7)
+            ]
+            return AdminSalesSummary(
+                paid_orders=int(paid_orders or 0),
+                units_sold=int(units_sold or 0),
+                net_sales=Decimal(str(net_sales or 0)),
+                daily_sales=daily_sales,
+                top_products=[
+                    AdminTopProduct(name=row[0], units_sold=int(row[1]))
+                    for row in product_rows.all()
+                ],
+            )
+        except Exception as exc:
+            logger.exception("Failed to calculate admin sales summary")
+            raise InternalServerException("Failed to calculate sales summary") from exc
 
     async def get(self, raw_token: str, order_id: int) -> OrderDetailResponse:
         """Return an order and its related records to its owner or an admin."""

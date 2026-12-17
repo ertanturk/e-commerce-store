@@ -1,35 +1,45 @@
 <!doctype html>
-<html lang="en">
-    <head>
-        <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-        <title>{% block title %}ShopEase{% endblock %}</title>
-
-        <link
-            rel="stylesheet"
-            href="{{ url_for('static', path='/css/app.css') }}"
-        />
-    </head>
-    <body>
-        <header class="site-header">
-            <a href="/" class="logo">ShopEase.</a>
-
-            <nav>
-                <a href="/">Home</a>
-                <a href="/products">Shop</a>
-                <a href="/wishlist">Wishlist</a>
-            </nav>
-
-            <div class="header-actions">
-                <a href="/login">Sign in</a>
-                <a href="/cart" class="cart-button">Cart</a>
-            </div>
-        </header>
-        <main>{% block content %}{% endblock %}</main>
-
-        <footer class="site-footer">
-            <p>ShopEase — Shopping made simple.</p>
-        </footer>
-    </body>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#f5f0e6" />
+<title>{% block title %}{{ brand_name }}{% endblock %}</title>
+<meta name="description" content="Elde hazırlanmış dekoratif kreasyonlar." />
+<link rel="stylesheet" href="{{ url_for('static', path='/css/app.css') }}?v=16" />
+<script src="{{ url_for('static', path='/js/app.js') }}?v=7" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main-content">İçeriğe geç</a>
+<header class="site-header"><div class="header-inner">
+<a href="/" class="brand" aria-label="{{ brand_name }} ana sayfa"><span class="brand-mark" aria-hidden="true">✳</span><span>{{ brand_name }}</span></a>
+<button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation" aria-label="Menüyü aç"><span></span><span></span></button>
+<nav class="primary-navigation" id="primary-navigation" aria-label="Ana menü">
+<a href="/" {% if current_path == '/' %}aria-current="page"{% endif %}>Ana sayfa</a>
+<a href="/creations" {% if current_path.startswith('/creations') %}aria-current="page"{% endif %}>Koleksiyon</a>
+<a href="/our-story" {% if current_path == '/our-story' %}aria-current="page"{% endif %}>Hikâyemiz</a>
+<a href="/contact" {% if current_path == '/contact' %}aria-current="page"{% endif %}>İletişim</a>
+{% if is_authenticated %}<a href="/cart">Sepet</a><a href="/wishlist">İstek listem</a><a href="/account">Hesabım</a><form class="logout-form" action="/web/auth/logout" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button type="submit">Çıkış yap</button></form>{% else %}<a href="/web/auth/login" {% if current_path.startswith('/web/auth') %}aria-current="page"{% endif %}>Giriş yap</a>{% endif %}
+</nav>
+<a href="/creations" class="header-cta">Kreasyonları keşfet <span aria-hidden="true">↗</span></a>
+</div></header>
+<main id="main-content">{% block content %}{% endblock %}</main>
+<footer class="site-footer"><div class="footer-main">
+<div class="footer-brand"><a href="/" class="brand brand-light"><span class="brand-mark" aria-hidden="true">✳</span><span>{{ brand_name }}</span></a><p>Her biri özenle, elde hazırlanan dekoratif parçalar.</p></div>
+<div class="footer-links"><h2>Keşfet</h2><a href="/creations">Koleksiyon</a><a href="/our-story">Hikâyemiz</a><a href="/contact">İletişim</a></div>
+<div class="footer-links"><h2>Bilgilendirme</h2><a href="/information">Yasal bilgiler</a><button class="footer-link-button" type="button" data-cookie-settings>Çerez tercihleri</button>{% if contact_email_url %}<a href="{{ contact_email_url }}">E-posta gönder</a>{% endif %}{% if whatsapp_url %}<a href="{{ whatsapp_url }}" target="_blank" rel="noopener noreferrer">WhatsApp</a>{% endif %}</div>
+</div><div class="footer-bottom"><span>{{ brand_name }}</span><span>El emeği dekoratif kreasyonlar</span></div></footer>
+<section class="cookie-banner" id="cookie-banner" aria-label="Çerez tercihleri" hidden>
+<div><p class="eyebrow">GİZLİLİĞİNİZ ÖNEMLİ</p><h2>Çerez tercihleri</h2><p>Bu sürümde isteğe bağlı analiz veya reklam çerezleri etkin değildir. Gerekli site işlevleri dışında izleme başlatılmaz.</p><p class="cookie-save-status" data-cookie-save-status role="status" aria-live="polite" hidden></p></div>
+<div class="cookie-actions"><button class="button button-small" type="button" data-cookie-choice="all">Tümünü kabul et</button><button class="button button-small button-outline" type="button" data-cookie-choice="necessary">İsteğe bağlıları reddet</button><button class="text-button" type="button" data-cookie-settings>Ayarlar</button></div>
+</section>
+<dialog class="cookie-dialog" id="cookie-dialog" aria-labelledby="cookie-dialog-title">
+<form method="dialog" class="dialog-close"><button class="icon-button" aria-label="Kapat">×</button></form>
+<p class="eyebrow">GİZLİLİK</p><h2 id="cookie-dialog-title">Çerez ayarları</h2>
+<p>İsteğe bağlı izleme bu sitede devre dışıdır. Tercihiniz yalnızca bu tarayıcıda saklanır; tercih saklama haricinde isteğe bağlı çerez kullanılmaz.</p><p class="cookie-save-status" data-cookie-save-status role="status" aria-live="polite" hidden></p>
+<label class="consent-row"><span><strong>Zorunlu</strong><small>Güvenlik ve temel site işlevleri</small></span><input type="checkbox" checked disabled aria-label="Zorunlu çerezler her zaman açık" /></label>
+<label class="consent-row"><span><strong>Analiz ve reklam</strong><small>Şu anda bu kategoriler için araç yüklenmiyor</small></span><input type="checkbox" disabled aria-label="Analiz ve reklam çerezleri kapalı" /></label>
+<button class="button" type="button" data-cookie-save>Tercihi kaydet</button>
+</dialog>
+</body>
 </html>

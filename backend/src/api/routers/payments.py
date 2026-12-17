@@ -142,7 +142,7 @@ async def list_payments(
     "/{payment_id}/refund",
     response_model=RefundPaymentResponse,
     status_code=HTTP_201_CREATED,
-    summary="Refund a payment (Admin)",
+    summary="Refund an owned payment or an admin-selected payment",
     responses={
         HTTP_401_UNAUTHORIZED: {"model": ErrorResponse, "description": "Unauthorized"},
         HTTP_402_CONFLICT: {
@@ -151,7 +151,7 @@ async def list_payments(
         },
         HTTP_403_FORBIDDEN: {
             "model": ErrorResponse,
-            "description": "Admin role required",
+            "description": "Payment owner or Admin role required",
         },
         HTTP_404_NOT_FOUND: {
             "model": ErrorResponse,

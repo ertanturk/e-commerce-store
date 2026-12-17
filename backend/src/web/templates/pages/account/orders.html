@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Siparişlerim — {{ brand_name }}{% endblock %}
+{% block content %}
+<section class="section account-page account-orders-page">
+    <p class="eyebrow">HESAP MERKEZİ</p>
+    <h1>Siparişlerim</h1>
+    <p class="order-history-intro">Sipariş durumunuzu, tarihinizi ve toplam tutarı buradan takip edebilirsiniz.</p>
+    {% include "pages/account/nav.html" %}
+
+    {% if order_list.items %}
+    <div class="order-history-list" aria-label="Sipariş geçmişi">
+        {% for order in order_list.items %}
+        <article class="order-history-card">
+            <div class="order-history-card-heading">
+                <div class="order-history-id">
+                    <p class="eyebrow">SİPARİŞ NO</p>
+                    <h2>{{ order.order_number }}</h2>
+                </div>
+                <span class="order-history-status" data-status="{{ order.status }}">{{ status_labels.get(order.status, order.status) }}</span>
+            </div>
+            <div class="order-history-meta">
+                <div>
+                    <span>Sipariş tarihi</span>
+                    <strong>{{ order.created_at.strftime('%d.%m.%Y') }}</strong>
+                </div>
+                <div>
+                    <span>Toplam tutar</span>
+                    <strong class="order-history-total">{{ '%.2f'|format(order.total_price) }} ₺</strong>
+                </div>
+            </div>
+            <div class="order-history-card-footer">
+                <a class="button button-outline" href="/account/orders/{{ order.order_id }}">Sipariş detayları <span aria-hidden="true">→</span></a>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% set pagination = order_list.pagination %}
+    {% if pagination.total_pages > 1 %}
+    <nav class="pagination" aria-label="Sipariş sayfaları">
+        {% if pagination.page > 1 %}<a href="/account/orders?page={{ pagination.page - 1 }}">← Önceki</a>{% else %}<span></span>{% endif %}
+        <span>Sayfa {{ pagination.page }} / {{ pagination.total_pages }}</span>
+        {% if pagination.page < pagination.total_pages %}<a href="/account/orders?page={{ pagination.page + 1 }}">Sonraki →</a>{% else %}<span></span>{% endif %}
+    </nav>
+    {% endif %}
+    {% else %}
+    <div class="order-empty-state">
+        <span class="order-empty-mark" aria-hidden="true">↗</span>
+        <h2>Henüz siparişiniz yok</h2>
+        <p>İlk siparişinizi oluşturduğunuzda sipariş durumu ve ayrıntıları burada görünecek.</p>
+        <a class="button" href="/creations">Koleksiyonu keşfet</a>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

@@ -388,12 +388,25 @@ async def test_wishlist_get_success_missing_and_failure(
         shopping_module,
         "get_wishlist_details",
         _async_return(
-            (SimpleNamespace(wishlist_id=9), [(_wishlist_item(), variant, product)])
+            (
+                SimpleNamespace(wishlist_id=9),
+                [
+                    (
+                        _wishlist_item(),
+                        variant,
+                        product,
+                        SimpleNamespace(
+                            image_url="https://images.example.test/shirt.jpg"
+                        ),
+                    )
+                ],
+            )
         ),
     )
     result = await instance.wishlist_get(TOKEN)
     assert isinstance(result, WishlistResponse)
     assert result.items[0].product_name == "Shirt"
+    assert result.items[0].primary_image_url == "https://images.example.test/shirt.jpg"
     assert result.items[0].in_stock is False
 
     monkeypatch.setattr(shopping_module, "get_wishlist_details", _async_return(None))

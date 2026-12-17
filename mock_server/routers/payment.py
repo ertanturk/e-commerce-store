@@ -9,6 +9,7 @@ from fastapi.exceptions import HTTPException
 
 from ..config import get_settings
 from ..logger import get_logger
+from ..payment_state import forget_payment, start_payment
 from ..queue_manager import QUEUE, Job
 from ..schemas import (
     MockPaymentRequest,
@@ -29,7 +30,7 @@ router = APIRouter(
     "/init",
     response_model=MockPaymentResponse,
     responses={
-        403: {"description": "Callback origin is not allowed"},
+        403: {"description": "Callback or return origin is not allowed"},
         429: {"description": "Worker queue is full"},
     },
     status_code=status.HTTP_202_ACCEPTED,
@@ -57,11 +58,21 @@ async def init_payment(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Callback URL origin is not allowed",
         )
+    if data.return_url is not None and not settings.allows_callback_url(
+        data.return_url
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Return URL origin is not allowed",
+        )
 
+    if data.return_url is not None:
+        start_payment(data.payment_id, str(data.return_url))
     job = Job(job_type="Payment", data=data)
     try:
         QUEUE.put_nowait(job)
     except asyncio.QueueFull:
+        forget_payment(data.payment_id)
         logger.warning(
             "Payment rejected because the worker queue is full",
             extra={

@@ -124,6 +124,7 @@ async def test_create_payment_creates_owned_pending_charge_and_calls_provider(
     response = await service.create_payment(
         "customer-token",
         CreatePaymentRequest(order_id=12, method="Credit Card", installment_count=3),
+        return_url="https://shop.test/account/orders/12",
     )
 
     assert response.payment.payment_id == payment.payment_id
@@ -136,6 +137,8 @@ async def test_create_payment_creates_owned_pending_charge_and_calls_provider(
         installment_count=3,
     )
     provider.send_payment.assert_awaited_once()
+    provider_request = provider.send_payment.await_args.kwargs["request"]
+    assert str(provider_request.return_url) == "https://shop.test/account/orders/12"
     service.main_database.commit.assert_awaited_once()
     service.main_database.rollback.assert_not_awaited()
 
@@ -275,11 +278,20 @@ async def test_webhook_verifies_exact_raw_json_and_records_success_telemetry(
     telemetry = AsyncMock()
     monkeypatch.setattr(service, "_record_payment_result", telemetry)
 
+    async def create_shipment(order_id: int) -> None:
+        assert order_id == 12
+        order.status = "Preparing"
+
+    shipment_service = SimpleNamespace(
+        create_outbound_for_paid_order=AsyncMock(side_effect=create_shipment)
+    )
+    service.shipments = shipment_service
+
     result = await service.handle_webhook(webhook_request(raw), signature)
 
     assert result.payment_id == 41
     assert result.status == "Succeeded"
-    assert result.order_status == "Paid"
+    assert result.order_status == "Preparing"
     assert service.verifier.verify(raw, signature, "Payment")
     with pytest.raises(ForbiddenException):
         await service.handle_webhook(webhook_request(raw + b" "), signature)
@@ -287,6 +299,7 @@ async def test_webhook_verifies_exact_raw_json_and_records_success_telemetry(
         service.main_database, 41, "txn-41", "Succeeded", None
     )
     telemetry.assert_awaited_once_with(12, 41, 7, "Succeeded")
+    shipment_service.create_outbound_for_paid_order.assert_awaited_once_with(12)
     service.main_database.commit.assert_awaited_once()
 
 
@@ -304,6 +317,8 @@ async def test_webhook_is_idempotent_and_does_not_repeat_telemetry(monkeypatch):
     )
     telemetry = AsyncMock()
     monkeypatch.setattr(service, "_record_payment_result", telemetry)
+    shipment_service = SimpleNamespace(create_outbound_for_paid_order=AsyncMock())
+    service.shipments = shipment_service
 
     result = await service.handle_webhook(
         webhook_request(
@@ -314,6 +329,7 @@ async def test_webhook_is_idempotent_and_does_not_repeat_telemetry(monkeypatch):
 
     assert result.status == "Succeeded"
     telemetry.assert_not_awaited()
+    shipment_service.create_outbound_for_paid_order.assert_awaited_once_with(12)
     service.main_database.commit.assert_awaited_once()
 
 
@@ -512,7 +528,9 @@ async def test_refund_uses_exact_full_amount_and_persists_refund(monkeypatch):
     )
     provider = SimpleNamespace(refund_payment=AsyncMock(return_value="refund-txn"))
     monkeypatch.setattr(
-        service, "_get_admin_person", AsyncMock(return_value=make_person(role="Admin"))
+        service,
+        "_get_authenticated_person",
+        AsyncMock(return_value=make_person(role="Admin")),
     )
     monkeypatch.setattr(
         payments_module, "get_payment_by_id", AsyncMock(return_value=parent)
@@ -541,12 +559,54 @@ async def test_refund_uses_exact_full_amount_and_persists_refund(monkeypatch):
     service.main_database.commit.assert_awaited_once()
 
 
+async def test_order_owner_can_refund_own_successful_charge(monkeypatch):
+    service = make_service()
+    parent = make_payment(status="Succeeded", provider_txn_id="charge-txn")
+    refund = make_payment(
+        payment_id=42,
+        status="Succeeded",
+        payment_type="Refund",
+        parent_payment_id=41,
+    )
+    provider = SimpleNamespace(refund_payment=AsyncMock(return_value="refund-txn"))
+    monkeypatch.setattr(
+        service,
+        "_get_authenticated_person",
+        AsyncMock(return_value=make_person(person_id=7)),
+    )
+    monkeypatch.setattr(
+        service.main_database, "get", AsyncMock(return_value=make_order(person_id=7))
+    )
+    monkeypatch.setattr(
+        payments_module, "get_payment_by_id", AsyncMock(return_value=parent)
+    )
+    monkeypatch.setattr(
+        payments_module, "get_refundable_charge", AsyncMock(return_value=parent)
+    )
+    monkeypatch.setattr(
+        payments_module, "create_refund_payment", AsyncMock(return_value=refund)
+    )
+    monkeypatch.setattr(
+        payments_module, "get_payment_provider", Mock(return_value=provider)
+    )
+
+    response = await service.refund_payment(
+        "customer", 41, RefundPaymentRequest(amount=Decimal("45.50"))
+    )
+
+    assert response.refund_payment.payment_id == 42
+    service.main_database.get.assert_awaited_once()
+    provider.refund_payment.assert_awaited_once()
+
+
 async def test_refund_rejects_partial_amount_before_provider_call(monkeypatch):
     service = make_service()
     parent = make_payment(status="Succeeded", provider_txn_id="charge-txn")
     provider = SimpleNamespace(refund_payment=AsyncMock())
     monkeypatch.setattr(
-        service, "_get_admin_person", AsyncMock(return_value=make_person(role="Admin"))
+        service,
+        "_get_authenticated_person",
+        AsyncMock(return_value=make_person(role="Admin")),
     )
     monkeypatch.setattr(
         payments_module, "get_payment_by_id", AsyncMock(return_value=parent)
@@ -567,20 +627,31 @@ async def test_refund_rejects_partial_amount_before_provider_call(monkeypatch):
     service.main_database.rollback.assert_awaited_once()
 
 
-async def test_refund_rejects_already_refunded_parent_and_nonadmin(monkeypatch):
+async def test_refund_rejects_foreign_order_and_already_refunded_parent(monkeypatch):
     service = make_service()
+    parent = make_payment(status="Succeeded", provider_txn_id="charge-txn")
     monkeypatch.setattr(
         service,
-        "_get_admin_person",
-        AsyncMock(side_effect=ForbiddenException("Admin role required")),
+        "_get_authenticated_person",
+        AsyncMock(return_value=make_person(person_id=9)),
     )
-    with pytest.raises(ForbiddenException):
+    monkeypatch.setattr(
+        payments_module, "get_payment_by_id", AsyncMock(return_value=parent)
+    )
+    monkeypatch.setattr(
+        service.main_database,
+        "get",
+        AsyncMock(return_value=make_order(person_id=7)),
+    )
+    with pytest.raises(ForbiddenException, match="does not belong"):
         await service.refund_payment(
             "customer", 41, RefundPaymentRequest(amount=Decimal("45.50"))
         )
 
     monkeypatch.setattr(
-        service, "_get_admin_person", AsyncMock(return_value=make_person(role="Admin"))
+        service,
+        "_get_authenticated_person",
+        AsyncMock(return_value=make_person(role="Admin")),
     )
     monkeypatch.setattr(
         payments_module,
@@ -600,7 +671,9 @@ async def test_refund_provider_failure_rolls_back_database_work(monkeypatch):
         refund_payment=AsyncMock(side_effect=HTTPException(status_code=502))
     )
     monkeypatch.setattr(
-        service, "_get_admin_person", AsyncMock(return_value=make_person(role="Admin"))
+        service,
+        "_get_authenticated_person",
+        AsyncMock(return_value=make_person(role="Admin")),
     )
     monkeypatch.setattr(
         payments_module, "get_payment_by_id", AsyncMock(return_value=parent)
@@ -626,7 +699,9 @@ async def test_refund_rolls_back_when_refund_row_cannot_be_created(monkeypatch):
     parent = make_payment(status="Succeeded", provider_txn_id="charge-txn")
     provider = SimpleNamespace(refund_payment=AsyncMock(return_value="refund-txn"))
     monkeypatch.setattr(
-        service, "_get_admin_person", AsyncMock(return_value=make_person(role="Admin"))
+        service,
+        "_get_authenticated_person",
+        AsyncMock(return_value=make_person(role="Admin")),
     )
     monkeypatch.setattr(
         payments_module, "get_payment_by_id", AsyncMock(return_value=parent)
@@ -718,7 +793,9 @@ async def test_service_refund_conflict_prevents_second_provider_call(monkeypatch
 
     provider = SimpleNamespace(refund_payment=AsyncMock(return_value="refund-txn"))
     monkeypatch.setattr(
-        service, "_get_admin_person", AsyncMock(return_value=make_person(role="Admin"))
+        service,
+        "_get_authenticated_person",
+        AsyncMock(return_value=make_person(role="Admin")),
     )
     monkeypatch.setattr(
         payments_module, "get_payment_by_id", AsyncMock(return_value=parent)

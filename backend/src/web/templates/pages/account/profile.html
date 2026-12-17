@@ -1,0 +1,136 @@
+{% extends "base.html" %} {% block title %}Kişisel bilgiler — {{ brand_name }}{%
+endblock %} {% block content %}
+<section class="section account-page">
+    <p class="eyebrow">HESAP MERKEZİ</p>
+    <h1>Kişisel bilgiler</h1>
+    {% include "pages/account/nav.html" %} {% if
+    request.query_params.get('saved') %}
+    <div class="notice notice-success" role="status">
+        Bilgileriniz güncellendi.
+    </div>
+    {% endif %} {% if error %}
+    <div class="notice notice-danger" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <form action="/account/profile" method="post" class="profile-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="profile-form-grid">
+            <section
+                class="content-card profile-panel"
+                aria-labelledby="profile-details-title"
+            >
+                <p class="eyebrow">HESAP BİLGİLERİ</p>
+                <h2 id="profile-details-title">Kişisel bilgiler</h2>
+                <p class="card-intro">
+                    Sipariş ve hesap iletişim bilgileriniz.
+                </p>
+                <div class="account-fields">
+                    <div class="form-field">
+                        <label for="first_name">Ad</label>
+                        <input
+                            id="first_name"
+                            name="first_name"
+                            autocomplete="given-name"
+                            required
+                            value="{{ form_values.get('first_name', profile.person.first_name) }}"
+                        />
+                        {% if field_errors.first_name %}<small
+                            class="field-error"
+                            >{{ field_errors.first_name }}</small
+                        >{% endif %}
+                    </div>
+                    <div class="form-field">
+                        <label for="middle_name"
+                            >İkinci ad <span>(isteğe bağlı)</span></label
+                        >
+                        <input
+                            id="middle_name"
+                            name="middle_name"
+                            autocomplete="additional-name"
+                            value="{{ form_values.get('middle_name', profile.person.middle_name or '') }}"
+                        />
+                        {% if field_errors.middle_name %}<small
+                            class="field-error"
+                            >{{ field_errors.middle_name }}</small
+                        >{% endif %}
+                    </div>
+                    <div class="form-field">
+                        <label for="last_name">Soyad</label>
+                        <input
+                            id="last_name"
+                            name="last_name"
+                            autocomplete="family-name"
+                            required
+                            value="{{ form_values.get('last_name', profile.person.last_name) }}"
+                        />
+                        {% if field_errors.last_name %}<small
+                            class="field-error"
+                            >{{ field_errors.last_name }}</small
+                        >{% endif %}
+                    </div>
+                    <div class="form-field">
+                        <label for="email">E-posta</label>
+                        <input
+                            id="email"
+                            name="email"
+                            type="email"
+                            autocomplete="email"
+                            required
+                            value="{{ form_values.get('email', profile.person.email) }}"
+                        />
+                        {% if field_errors.email %}<small class="field-error"
+                            >{{ field_errors.email }}</small
+                        >{% endif %}
+                    </div>
+                </div>
+            </section>
+
+            <section
+                class="content-card profile-panel"
+                aria-labelledby="password-title"
+            >
+                <p class="eyebrow">GÜVENLİK</p>
+                <h2 id="password-title">Şifre değiştir</h2>
+                <p class="card-intro">
+                    Şifrenizi değiştirmek istemiyorsanız alanları boş bırakın.
+                </p>
+                <div class="account-fields">
+                    <div class="form-field">
+                        <label for="current_password">Mevcut şifre</label>
+                        <input
+                            id="current_password"
+                            name="current_password"
+                            type="password"
+                            autocomplete="current-password"
+                        />
+                        {% if field_errors.current_password %}<small
+                            class="field-error"
+                            >{{ field_errors.current_password }}</small
+                        >{% endif %}
+                    </div>
+                    <div class="form-field">
+                        <label for="new_password">Yeni şifre</label>
+                        <input
+                            id="new_password"
+                            name="new_password"
+                            type="password"
+                            autocomplete="new-password"
+                        />
+                        {% if field_errors.new_password %}<small
+                            class="field-error"
+                            >{{ field_errors.new_password }}</small
+                        >{% endif %}
+                    </div>
+                </div>
+                <p class="field-hint">
+                    Güvenliğiniz için yeni şifrenizi başka hesaplarda
+                    kullanmayın.
+                </p>
+            </section>
+        </div>
+        <div class="form-actions profile-actions">
+            <button class="button" type="submit">Değişiklikleri kaydet</button>
+        </div>
+    </form>
+</section>
+{% endblock %}

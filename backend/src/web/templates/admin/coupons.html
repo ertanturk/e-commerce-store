@@ -1,0 +1,47 @@
+{% extends "admin/base.html" %}
+{% block title %}Kuponlar{% endblock %}
+{% block section_label %}Kuponlar{% endblock %}
+{% block content %}
+<header class="page-heading"><div><p class="eyebrow">KAMPANYALAR</p><h1>Kuponlar</h1><p class="muted">İndirim kampanyaları oluşturun, kullanımları izleyin ve kampanyaları geçmişlerini koruyarak duraklatın.</p></div><span class="page-count">{{ pagination.total_items }} kupon</span></header>
+<section class="panel form-panel"><details>
+  <summary class="section-summary"><span><strong>Kupon oluştur</strong><small>İndirim koşullarını ve geçerlilik tarihlerini belirleyin.</small></span><span class="button button-small">Yeni kupon +</span></summary>
+  <form method="post" action="/admin/coupons" class="admin-form form-grid"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Kupon kodu<input name="code" required maxlength="50"></label><label>Kampanya adı<input name="name" required maxlength="150"></label>
+    <label>İndirim türü<select name="discount_type"><option value="Percentage">Yüzde</option><option value="Fixed Amount">Sabit tutar</option></select></label><label>İndirim tutarı<input name="discount_value" type="number" min="0.01" step="0.01" required></label>
+    <label>Azami indirim tutarı<input name="max_discount" type="number" min="0.01" step="0.01"></label><label>Asgari sepet tutarı<input name="min_order_amount" type="number" min="0" step="0.01" value="0" required></label>
+    <label>Toplam kullanım sınırı<input name="usage_limit_total" type="number" min="1" placeholder="Sınırsız"></label><label>Müşteri başına kullanım<input name="usage_limit_per_person" type="number" min="1" value="1" required></label>
+    <label>Başlangıç (UTC)<input name="valid_from" type="datetime-local" required></label><label>Bitiş (UTC)<input name="valid_until" type="datetime-local" required></label>
+    <label class="form-span">Açıklama<textarea name="description" rows="2"></textarea></label><div class="form-actions form-span"><button class="button" type="submit">Kupon oluştur</button><span class="muted">Yüzde indirimi en fazla %100 olabilir.</span></div>
+  </form>
+</details></section>
+<section class="panel table-panel">
+  <div class="panel-heading"><div><h2>Kampanyalar</h2><p class="chart-subtitle">Kullanım sayıları oluşturulan siparişlerden hesaplanır.</p></div>
+    <form method="get" action="/admin/coupons" class="filter-inline"><label class="sr-only" for="coupon-status">Kuponları duruma göre filtrele</label><select id="coupon-status" name="is_active"><option value="" {% if is_active is none %}selected{% endif %}>Tüm durumlar</option><option value="true" {% if is_active is sameas true %}selected{% endif %}>Etkin olanlar</option><option value="false" {% if is_active is sameas false %}selected{% endif %}>Duraklatılanlar</option></select><button class="button button-small" type="submit">Filtrele</button></form>
+  </div>
+  {% if coupons %}<div class="coupon-grid">
+    {% for coupon in coupons %}<article class="coupon-card">
+      <div class="coupon-card-top"><span class="coupon-code">{{ coupon.code }}</span><span class="status-badge {{ 'status-paid' if coupon.is_active else 'status-inactive' }}">{{ "Etkin" if coupon.is_active else "Duraklatıldı" }}</span></div>
+      <h3>{{ coupon.name }}</h3><p class="coupon-description">{{ coupon.description or "Açıklama eklenmemiş." }}</p>
+      <div class="coupon-discount">{% if coupon.discount_type == "Percentage" %}%{{ coupon.discount_value }} indirim{% else %}{{ coupon.discount_value }} ₺ indirim{% endif %}</div>
+      <div class="coupon-usage"><div><strong>{{ coupon.times_used }}</strong><span>Kullanım</span></div><div><strong>{{ coupon.usage_limit_total - coupon.times_used if coupon.usage_limit_total and coupon.usage_limit_total > coupon.times_used else 0 if coupon.usage_limit_total else "∞" }}</strong><span>Kalan hak</span></div></div>
+      {% if coupon.usage_limit_total %}<progress max="{{ coupon.usage_limit_total }}" value="{{ [coupon.times_used, coupon.usage_limit_total]|min }}" aria-label="{{ coupon.code }} kullanım oranı"></progress>{% endif %}
+      <p class="coupon-dates">{{ coupon.valid_from }} – {{ coupon.valid_until }}</p>
+      <details class="coupon-editor"><summary class="text-button">Kampanyayı düzenle</summary>
+        <form method="post" action="/admin/coupons/{{ coupon.coupon_id }}" class="admin-form stacked-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label>Kupon kodu<input name="code" required maxlength="50" value="{{ coupon.code }}"></label><label>Kampanya adı<input name="name" required maxlength="150" value="{{ coupon.name }}"></label>
+          <label>İndirim türü<select name="discount_type"><option value="Percentage" {% if coupon.discount_type == "Percentage" %}selected{% endif %}>Yüzde</option><option value="Fixed Amount" {% if coupon.discount_type == "Fixed Amount" %}selected{% endif %}>Sabit tutar</option></select></label>
+          <label>İndirim tutarı<input name="discount_value" type="number" min="0.01" step="0.01" required value="{{ coupon.discount_value }}"></label><label>Azami indirim tutarı<input name="max_discount" type="number" min="0.01" step="0.01" value="{{ coupon.max_discount or '' }}"></label>
+          <label>Asgari sepet tutarı<input name="min_order_amount" type="number" min="0" step="0.01" required value="{{ coupon.min_order_amount }}"></label><label>Toplam kullanım sınırı<input name="usage_limit_total" type="number" min="1" value="{{ coupon.usage_limit_total or '' }}"></label>
+          <label>Müşteri başına kullanım<input name="usage_limit_per_person" type="number" min="1" required value="{{ coupon.usage_limit_per_person }}"></label>
+          <label>Başlangıç (UTC)<input name="valid_from" type="datetime-local" required value="{{ coupon.valid_from.strftime('%Y-%m-%dT%H:%M') if coupon.valid_from.strftime is defined else coupon.valid_from }}"></label>
+          <label>Bitiş (UTC)<input name="valid_until" type="datetime-local" required value="{{ coupon.valid_until.strftime('%Y-%m-%dT%H:%M') if coupon.valid_until.strftime is defined else coupon.valid_until }}"></label>
+          <label>Açıklama<textarea name="description" rows="2">{{ coupon.description or "" }}</textarea></label>
+          <label>Durum<select name="is_active"><option value="true" {% if coupon.is_active %}selected{% endif %}>Etkin</option><option value="false" {% if not coupon.is_active %}selected{% endif %}>Duraklatıldı</option></select></label>
+          <button class="button button-small" type="submit">Değişiklikleri kaydet</button>{% if coupon.times_used %}<small class="muted">Kullanılmış kupon kodları değiştirilemez.</small>{% endif %}
+        </form>
+      </details>
+    </article>{% endfor %}
+  </div>{% else %}<div class="empty-state">Bu filtreye uygun kupon bulunamadı.</div>{% endif %}
+  <nav class="pagination" aria-label="Kupon sayfaları">{% if pagination.page > 1 %}<a href="?page={{ pagination.page - 1 }}{% if is_active is not none %}&amp;is_active={{ 'true' if is_active else 'false' }}{% endif %}">Önceki</a>{% endif %}<span>Sayfa {{ pagination.page }} / {{ pagination.total_pages or 1 }} · {{ pagination.total_items }} sonuç</span>{% if pagination.page < pagination.total_pages %}<a href="?page={{ pagination.page + 1 }}{% if is_active is not none %}&amp;is_active={{ 'true' if is_active else 'false' }}{% endif %}">Sonraki</a>{% endif %}</nav>
+</section>
+{% endblock %}

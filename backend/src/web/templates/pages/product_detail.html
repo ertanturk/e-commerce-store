@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ product.name }} — {{ brand_name }}{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="/">Ana sayfa</a><span>/</span><a href="/creations">Koleksiyon</a><span>/</span><span>{{ product.name }}</span></div>
+<section class="product-detail section">
+<div class="product-gallery" data-gallery>
+{% if images %}<div class="gallery-main"><img data-gallery-main src="{{ images[0].image_url }}" alt="{{ images[0].alt_text or product.name }}" width="900" height="1100" fetchpriority="high"></div>{% if images|length > 1 %}<div class="gallery-thumbnails" aria-label="Ürün fotoğrafları">{% for image in images %}<button type="button" class="gallery-thumb {% if loop.first %}is-active{% endif %}" data-gallery-image="{{ image.image_url }}" data-gallery-alt="{{ image.alt_text or product.name }}" aria-label="Fotoğraf {{ loop.index }}" aria-pressed="{{ 'true' if loop.first else 'false' }}"><img src="{{ image.image_url }}" alt="" loading="lazy" width="100" height="125"></button>{% endfor %}</div>{% endif %}{% else %}<div class="gallery-empty"><span>✳</span><p>Bu kreasyon için henüz fotoğraf eklenmedi.</p></div>{% endif %}
+</div>
+<div class="product-detail-copy"><p class="eyebrow">ELDE HAZIRLANMIŞ KREASYON</p><h1>{{ product.name }}</h1>
+{% if product.average_rating is not none and product.review_count %}<p class="rating">★ {{ "%.1f"|format(product.average_rating) }} <span>({{ product.review_count }} değerlendirme)</span></p>{% endif %}
+{% if price is not none %}<p class="detail-price" data-product-price>{{ price|try_number }} <span>₺</span></p>
+<div class="product-stock-card {% if available_variants|length > 1 %}stock-pending{% else %}stock-in{% endif %}" data-product-stock role="status" aria-live="polite">
+  <span class="stock-card-icon" data-stock-icon aria-hidden="true">{% if available_variants|length > 1 %}•{% else %}✓{% endif %}</span>
+  <span class="stock-card-copy"><strong data-stock-label>{% if available_variants|length > 1 %}Seçenek seçin{% else %}Stokta{% endif %}</strong><small data-stock-detail>{% if available_variants|length > 1 %}Stok bilgisi seçenek seçiminize göre güncellenir.{% else %}Bu seçenek şu anda satın alınabilir.{% endif %}</small></span>
+</div>
+{% else %}<div class="product-stock-card stock-out" data-product-stock role="status" aria-live="polite"><span class="stock-card-icon" data-stock-icon aria-hidden="true">!</span><span class="stock-card-copy"><strong data-stock-label>Stokta değil</strong><small data-stock-detail>Bu kreasyon şu anda satın alınamaz.</small></span></div>{% endif %}
+{% if available_variants %}
+  {% if is_authenticated %}
+    <form action="/cart/items" method="post" class="auth-form product-purchase-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      {% if available_variants|length == 1 %}
+        <input type="hidden" name="variant_id" value="{{ available_variants[0].variant_id }}" />
+      {% else %}
+        <label for="variant-choice">Seçenek</label>
+        <select id="variant-choice" name="variant_id" class="variant-select" data-variant-select required>
+          <option value="">Bir seçenek seçin</option>
+          {% for variant in available_variants %}<option value="{{ variant.variant_id }}" data-price="{{ variant.discount_price if variant.discount_price is not none else variant.base_price }}" data-stock="{{ variant.stock }}">{% if variant.color %}{{ variant.color }}{% endif %}{% if variant.color and variant.size %} · {% endif %}{% if variant.size %}{{ variant.size }}{% endif %}</option>{% endfor %}
+        </select>
+      {% endif %}
+      <label for="cart-quantity">Adet</label><input id="cart-quantity" type="number" name="quantity" value="1" min="1" required />
+      <div class="purchase-actions">
+        <button class="button" type="submit">Sepete ekle</button>
+        <button class="button button-outline" type="submit" formaction="/wishlist/items">İstek listeme ekle</button>
+      </div>
+    </form>
+    <p class="auth-help">Sepete eklemek sipariş oluşturmaz veya stok ayırmaz. Sipariş ve ödeme şu anda etkin değildir.</p>
+  {% else %}
+    {% if variants|length > 1 %}
+      <label for="variant-preview" class="field-label">Seçenek</label>
+      <select id="variant-preview" class="variant-select" data-variant-select>
+        <option value="">Bir seçenek seçin</option>
+        {% for variant in variants %}<option value="{{ variant.variant_id }}" data-price="{{ variant.discount_price if variant.discount_price is not none else variant.base_price }}" data-stock="{{ variant.stock if variant.is_active else 0 }}" {% if not variant.is_active or variant.stock < 1 %}disabled{% endif %}>{% if variant.color %}{{ variant.color }}{% endif %}{% if variant.color and variant.size %} · {% endif %}{% if variant.size %}{{ variant.size }}{% endif %}{% if not variant.is_active or variant.stock < 1 %} — Tükendi{% endif %}</option>{% endfor %}
+      </select>
+    {% elif variants %}
+      <span class="field-label">Seçenek</span><p>{{ variants[0].color or '' }}{% if variants[0].color and variants[0].size %} · {% endif %}{{ variants[0].size or '' }}</p>
+    {% endif %}
+    <p><a class="button" href="/web/auth/login?next_path=/creations/{{ product.product_id }}">Giriş yaparak sepete ekleyin</a></p>
+  {% endif %}
+{% endif %}
+{% if product.description %}<div class="product-description">{{ product.description }}</div>{% endif %}
+{% if email_url or whatsapp_url %}<div class="enquiry-box"><h2>Bir şey danışmak ister misiniz?</h2><p>Mesaj taslağı ürün adını ve bağlantısını içerir. Siz inceleyip gönderirsiniz; bu iletişim sipariş oluşturmaz veya stok ayırmaz.</p><div class="hero-actions">{% if email_url %}<a class="button button-outline" href="{{ email_url }}">E-posta ile sor</a>{% endif %}{% if whatsapp_url %}<a class="button button-outline" href="{{ whatsapp_url }}" target="_blank" rel="noopener noreferrer">WhatsApp ile sor</a>{% endif %}</div></div>{% else %}<p class="notice notice-info">İletişim kanalları henüz yapılandırılmamış.</p>{% endif %}
+<a class="text-link back-link" href="/creations">← Koleksiyona dön</a></div>
+</section>
+{% endblock %}

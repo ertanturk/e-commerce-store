@@ -886,11 +886,11 @@
 ### `GET /products`
 
 - **Auth:** Public (No token required)
-- **Query Parameters:** `category_id` (`BIGINT`), `search` (matches `Product.name` / `ProductVariant.sku`), `min_price`, `max_price`, `in_stock` (`boolean`), `sort` (`newest` | `price_asc` | `price_desc`), `page`, `limit`
+- **Query Parameters:** `category_id` (`BIGINT`), `search` (matches `Product.name` / `ProductVariant.sku`), `min_price`, `max_price`, `in_stock` (`boolean`), `include_inactive` (`boolean`, Admin only), `sort` (`newest` | `price_asc` | `price_desc`), `page`, `limit`
 - **Request Payload:** None
 
 - **Database Side Effects & Validation Flow:**
-    1. Queries active `Product`s (`is_active = 1`) joined with active `ProductVariant`s (`is_active = 1`) and primary `ProductImage` (`is_primary = 1 AND variant_id IS NULL`).
+    1. By default, queries active `Product`s and active variants with their primary image. Admin callers may set `include_inactive=true` to include inactive products and variants for catalog management; this option returns `403` to non-admin callers.
 
 - **Success Response (`200`):**
 

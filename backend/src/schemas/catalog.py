@@ -62,6 +62,7 @@ class ProductListQuery(BaseModel):
     min_price: Decimal | None = Field(default=None, ge=0)
     max_price: Decimal | None = Field(default=None, ge=0)
     in_stock: bool | None = None
+    include_inactive: bool = False
     sort: Literal["newest", "price_asc", "price_desc"] = "newest"
     page: int = Field(default=1, ge=1)
     limit: int = Field(default=20, ge=1, le=100)

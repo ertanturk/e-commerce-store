@@ -1,0 +1,432 @@
+"""Same-origin, server-rendered cart and wishlist pages."""
+
+import logging
+from urllib.parse import parse_qs, quote
+
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from pydantic import ValidationError
+
+from ...api.dependencies import ShoppingServiceDep
+from ...schemas.shopping import (
+    AddCartItemRequest,
+    AddWishlistItemRequest,
+    UpdateCartItemRequest,
+)
+from ...utils.exceptions.exceptions import AppException, UnauthorizedException
+from .authentication import (
+    ACCESS_COOKIE,
+    _cookie_name,
+    _csrf_is_valid,
+    _origin_is_same_site,
+)
+from .pages import _render
+
+router = APIRouter(tags=["Website shopping"])
+logger = logging.getLogger(__name__)
+_FORM_LIMIT = 16_384
+
+
+def _private_render(
+    request: Request, name: str, *, status_code: int = 200, **context: object
+) -> HTMLResponse:
+    response = _render(request, name, status_code=status_code, **context)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def _login_redirect(return_path: str) -> RedirectResponse:
+    safe_path = (
+        return_path
+        if return_path.startswith("/") and not return_path.startswith("//")
+        else "/"
+    )
+    response = RedirectResponse(
+        f"/web/auth/login?next_path={quote(safe_path, safe='/')}",
+        status_code=303,
+    )
+    cookie_name = _cookie_name(ACCESS_COOKIE)
+    response.delete_cookie(
+        key=cookie_name,
+        path="/",
+        secure=cookie_name.startswith("__Host-"),
+        httponly=True,
+        samesite="lax",
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+async def _form_values(request: Request) -> dict[str, str]:
+    if (
+        request.headers.get("content-type", "").split(";", 1)[0].strip().casefold()
+        != "application/x-www-form-urlencoded"
+    ):
+        return {}
+    length = request.headers.get("content-length", "0")
+    if length.isdigit() and int(length) > _FORM_LIMIT:
+        return {}
+    try:
+        body = await request.body()
+        if len(body) > _FORM_LIMIT:
+            return {}
+        values = parse_qs(
+            body.decode("utf-8"), keep_blank_values=True, max_num_fields=8
+        )
+    except UnicodeDecodeError, ValueError:
+        return {}
+    return {name: entries[0] for name, entries in values.items() if entries}
+
+
+def _csrf_token(request: Request, form: dict[str, str]) -> str:
+    return form.get("csrf_token") or request.headers.get("x-csrf-token", "")
+
+
+def _csrf_rejected(request: Request, page: str) -> HTMLResponse:
+    return _private_render(
+        request,
+        f"pages/{page}.html",
+        status_code=403,
+        csrf_token="",
+        cart=None,
+        wishlist=None,
+        notice=None,
+        error="İstek doğrulanamadı. Sayfayı yenileyip yeniden deneyin.",
+    )
+
+
+async def _cart_page(
+    request: Request,
+    service: ShoppingServiceDep,
+    token: str,
+    *,
+    notice: str | None = None,
+    error: str | None = None,
+    status_code: int = 200,
+) -> HTMLResponse | RedirectResponse:
+    try:
+        cart = await service.cart_get(token)
+    except UnauthorizedException:
+        return _login_redirect("/cart")
+    except Exception:
+        logger.exception("Unable to load website cart")
+        return _private_render(
+            request,
+            "pages/cart.html",
+            status_code=503,
+            cart=None,
+            notice=notice,
+            error=error or "Sepet şu anda yüklenemedi. Lütfen yeniden deneyin.",
+        )
+    return _private_render(
+        request,
+        "pages/cart.html",
+        status_code=status_code,
+        cart=cart,
+        notice=notice,
+        error=error,
+    )
+
+
+async def _wishlist_page(
+    request: Request,
+    service: ShoppingServiceDep,
+    token: str,
+    *,
+    notice: str | None = None,
+    error: str | None = None,
+    status_code: int = 200,
+) -> HTMLResponse | RedirectResponse:
+    try:
+        wishlist = await service.wishlist_get(token)
+    except UnauthorizedException:
+        return _login_redirect("/wishlist")
+    except Exception:
+        logger.exception("Unable to load website wishlist")
+        return _private_render(
+            request,
+            "pages/wishlist.html",
+            status_code=503,
+            wishlist=None,
+            notice=notice,
+            error=error
+            or "İstek listeniz şu anda yüklenemedi. Lütfen yeniden deneyin.",
+        )
+    return _private_render(
+        request,
+        "pages/wishlist.html",
+        status_code=status_code,
+        wishlist=wishlist,
+        notice=notice,
+        error=error,
+    )
+
+
+@router.get(
+    "/cart", response_class=HTMLResponse, response_model=None, name="website-cart"
+)
+async def cart_page(
+    request: Request, service: ShoppingServiceDep, added: bool = False
+) -> HTMLResponse | RedirectResponse:
+    token = request.cookies.get(_cookie_name(ACCESS_COOKIE))
+    if not token:
+        return _login_redirect("/cart")
+    return await _cart_page(
+        request,
+        service,
+        token,
+        notice="Kreasyon sepete eklendi." if added else None,
+    )
+
+
+@router.post(
+    "/cart/items",
+    response_class=HTMLResponse,
+    response_model=None,
+    name="website-cart-add",
+)
+async def cart_item_add(
+    request: Request, service: ShoppingServiceDep
+) -> HTMLResponse | RedirectResponse:
+    token = request.cookies.get(_cookie_name(ACCESS_COOKIE))
+    if not token:
+        return _login_redirect("/cart")
+    form = await _form_values(request)
+    if not _origin_is_same_site(request) or not _csrf_is_valid(
+        request.cookies.get(_cookie_name("csrf_token")), _csrf_token(request, form)
+    ):
+        return _csrf_rejected(request, "cart")
+    try:
+        payload = AddCartItemRequest.model_validate(
+            {
+                "variant_id": form.get("variant_id", ""),
+                "quantity": form.get("quantity", "1"),
+            }
+        )
+        await service.cart_item_post(token, payload)
+    except ValidationError:
+        return await _cart_page(
+            request,
+            service,
+            token,
+            error="Varyant seçimini kontrol edin.",
+            status_code=422,
+        )
+    except UnauthorizedException:
+        return _login_redirect("/cart")
+    except AppException as exc:
+        if exc.status_code >= 500:
+            logger.exception("Website cart service returned a server error")
+        return await _cart_page(
+            request, service, token, error=exc.detail, status_code=exc.status_code
+        )
+    except Exception:
+        logger.exception("Unable to add website cart item")
+        return await _cart_page(
+            request,
+            service,
+            token,
+            error="Kreasyon sepete eklenemedi.",
+            status_code=503,
+        )
+    return RedirectResponse("/cart?added=1", status_code=303)
+
+
+@router.post(
+    "/cart/items/{cart_item_id}/quantity",
+    response_class=HTMLResponse,
+    response_model=None,
+    name="website-cart-quantity",
+)
+async def cart_quantity_update(
+    cart_item_id: int, request: Request, service: ShoppingServiceDep
+) -> HTMLResponse | RedirectResponse:
+    token = request.cookies.get(_cookie_name(ACCESS_COOKIE))
+    if not token:
+        return _login_redirect("/cart")
+    form = await _form_values(request)
+    if not _origin_is_same_site(request) or not _csrf_is_valid(
+        request.cookies.get(_cookie_name("csrf_token")), _csrf_token(request, form)
+    ):
+        return _csrf_rejected(request, "cart")
+    try:
+        payload = UpdateCartItemRequest.model_validate(
+            {"quantity": form.get("quantity", "")}
+        )
+    except ValidationError:
+        return await _cart_page(
+            request, service, token, error="Miktar en az 1 olmalıdır.", status_code=422
+        )
+    try:
+        result = await service.cart_item_patch(token, cart_item_id, payload)
+    except UnauthorizedException:
+        return _login_redirect("/cart")
+    except AppException as exc:
+        if exc.status_code >= 500:
+            logger.exception("Website cart service returned a server error")
+        return await _cart_page(
+            request, service, token, error=exc.detail, status_code=exc.status_code
+        )
+    except Exception:
+        logger.exception("Unable to update website cart item")
+        return await _cart_page(
+            request,
+            service,
+            token,
+            error="Miktar güncellenemedi. Lütfen yeniden deneyin.",
+            status_code=503,
+        )
+    return await _cart_page(
+        request,
+        service,
+        token,
+        notice=f"Ürün miktarı {result.cart_item.quantity} olarak güncellendi.",
+    )
+
+
+@router.post(
+    "/cart/items/{cart_item_id}/remove",
+    response_class=HTMLResponse,
+    response_model=None,
+    name="website-cart-remove",
+)
+async def cart_item_remove(
+    cart_item_id: int, request: Request, service: ShoppingServiceDep
+) -> HTMLResponse | RedirectResponse:
+    token = request.cookies.get(_cookie_name(ACCESS_COOKIE))
+    if not token:
+        return _login_redirect("/cart")
+    form = await _form_values(request)
+    if not _origin_is_same_site(request) or not _csrf_is_valid(
+        request.cookies.get(_cookie_name("csrf_token")), _csrf_token(request, form)
+    ):
+        return _csrf_rejected(request, "cart")
+    try:
+        result = await service.cart_item_delete(token, cart_item_id)
+    except UnauthorizedException:
+        return _login_redirect("/cart")
+    except AppException as exc:
+        if exc.status_code >= 500:
+            logger.exception("Website cart service returned a server error")
+        return await _cart_page(
+            request, service, token, error=exc.detail, status_code=exc.status_code
+        )
+    except Exception:
+        logger.exception("Unable to remove website cart item")
+        return await _cart_page(
+            request,
+            service,
+            token,
+            error="Ürün sepetten çıkarılamadı. Lütfen yeniden deneyin.",
+            status_code=503,
+        )
+    return await _cart_page(request, service, token, notice=result.message)
+
+
+@router.get(
+    "/wishlist",
+    response_class=HTMLResponse,
+    response_model=None,
+    name="website-wishlist",
+)
+async def wishlist_page(
+    request: Request, service: ShoppingServiceDep, added: bool = False
+) -> HTMLResponse | RedirectResponse:
+    token = request.cookies.get(_cookie_name(ACCESS_COOKIE))
+    if not token:
+        return _login_redirect("/wishlist")
+    return await _wishlist_page(
+        request,
+        service,
+        token,
+        notice="Kreasyon istek listenize eklendi." if added else None,
+    )
+
+
+@router.post(
+    "/wishlist/items",
+    response_class=HTMLResponse,
+    response_model=None,
+    name="website-wishlist-add",
+)
+async def wishlist_item_add(
+    request: Request, service: ShoppingServiceDep
+) -> HTMLResponse | RedirectResponse:
+    token = request.cookies.get(_cookie_name(ACCESS_COOKIE))
+    if not token:
+        return _login_redirect("/wishlist")
+    form = await _form_values(request)
+    if not _origin_is_same_site(request) or not _csrf_is_valid(
+        request.cookies.get(_cookie_name("csrf_token")), _csrf_token(request, form)
+    ):
+        return _csrf_rejected(request, "wishlist")
+    try:
+        payload = AddWishlistItemRequest.model_validate(
+            {"variant_id": form.get("variant_id", "")}
+        )
+        await service.wishlist_item_post(token, payload)
+    except ValidationError:
+        return await _wishlist_page(
+            request,
+            service,
+            token,
+            error="Varyant seçimini kontrol edin.",
+            status_code=422,
+        )
+    except UnauthorizedException:
+        return _login_redirect("/wishlist")
+    except AppException as exc:
+        if exc.status_code >= 500:
+            logger.exception("Website wishlist service returned a server error")
+        return await _wishlist_page(
+            request, service, token, error=exc.detail, status_code=exc.status_code
+        )
+    except Exception:
+        logger.exception("Unable to add website wishlist item")
+        return await _wishlist_page(
+            request,
+            service,
+            token,
+            error="Kreasyon istek listesine eklenemedi.",
+            status_code=503,
+        )
+    return RedirectResponse("/wishlist?added=1", status_code=303)
+
+
+@router.post(
+    "/wishlist/items/{wishlist_item_id}/remove",
+    response_class=HTMLResponse,
+    response_model=None,
+    name="website-wishlist-remove",
+)
+async def wishlist_item_remove(
+    wishlist_item_id: int, request: Request, service: ShoppingServiceDep
+) -> HTMLResponse | RedirectResponse:
+    token = request.cookies.get(_cookie_name(ACCESS_COOKIE))
+    if not token:
+        return _login_redirect("/wishlist")
+    form = await _form_values(request)
+    if not _origin_is_same_site(request) or not _csrf_is_valid(
+        request.cookies.get(_cookie_name("csrf_token")), _csrf_token(request, form)
+    ):
+        return _csrf_rejected(request, "wishlist")
+    try:
+        result = await service.wishlist_item_delete(token, wishlist_item_id)
+    except UnauthorizedException:
+        return _login_redirect("/wishlist")
+    except AppException as exc:
+        if exc.status_code >= 500:
+            logger.exception("Website wishlist service returned a server error")
+        return await _wishlist_page(
+            request, service, token, error=exc.detail, status_code=exc.status_code
+        )
+    except Exception:
+        logger.exception("Unable to remove website wishlist item")
+        return await _wishlist_page(
+            request,
+            service,
+            token,
+            error="Ürün istek listesinden çıkarılamadı. Lütfen yeniden deneyin.",
+            status_code=503,
+        )
+    return await _wishlist_page(request, service, token, notice=result.message)

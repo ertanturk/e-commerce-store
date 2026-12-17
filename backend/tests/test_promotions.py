@@ -485,6 +485,10 @@ async def test_sqlite_coupon_repository_persists_create_list_update_and_unique_c
         updated = await coupon_repository.update_coupon(session, 1, {"name": "Changed"})
         assert updated is not None
         await session.commit()
+        assert (
+            await coupon_repository.update_coupon(session, 999, {"name": "Missing"})
+            is None
+        )
 
         duplicate = coupon_record(2, code="FIRST")
         with pytest.raises(IntegrityError):

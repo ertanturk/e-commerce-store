@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>{% block title %}Mağaza yönetimi{% endblock %} · Yönetim paneli</title>
+  <link rel="stylesheet" href="/static/css/admin.css?v=4">
+</head>
+<body>
+<div class="admin-shell">
+  <aside class="sidebar">
+    <a class="admin-brand" href="/admin" aria-label="Mağaza yönetimi ana sayfası">
+      <span class="brand-mark" aria-hidden="true">S</span>
+      <span class="brand-copy">Mağaza yönetimi<small>E-ticaret çalışma alanı</small></span>
+    </a>
+    <p class="nav-label">ÇALIŞMA ALANI</p>
+    <nav aria-label="Yönetim menüsü">
+      <a href="/admin" {% if request.url.path in ['/admin', '/admin/'] %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">⌂</span>Genel bakış</a>
+      <a href="/admin/orders" {% if request.url.path.startswith('/admin/orders') %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">▤</span>Siparişler</a>
+      <a href="/admin/products" {% if request.url.path.startswith('/admin/products') %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">◇</span>Ürünler</a>
+      <a href="/admin/categories" {% if request.url.path.startswith('/admin/categories') %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">▦</span>Kategoriler</a>
+      <a href="/admin/coupons" {% if request.url.path.startswith('/admin/coupons') %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">％</span>Kuponlar</a>
+    </nav>
+    <div class="sidebar-footer"><span aria-hidden="true"></span>Yönetim alanı</div>
+  </aside>
+  <div class="admin-main">
+    <header class="topbar">
+      <span class="topbar-label"><a href="/admin">Mağaza yönetimi</a><span class="topbar-separator">/</span>{% block section_label %}Çalışma alanı{% endblock %}</span>
+      <a class="storefront-link" href="/">Mağazayı görüntüle <span aria-hidden="true">↗</span></a>
+    </header>
+    <main>
+      {% if notice %}<div class="notice" role="status">{{ notice }}</div>{% endif %}
+      {% if error %}<div class="alert" role="alert">{{ error }}</div>{% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+</body>
+</html>

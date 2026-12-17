@@ -124,7 +124,7 @@ class LogCreate(BaseModel):
 
 
 class ConsoleOnlyFilter(logging.Filter):
-    """Allow only DEBUG and INFO records through the configured console handler."""
+    """Allow standard application log levels through the console handler."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         """Return whether the console handler should emit ``record``.
@@ -133,9 +133,9 @@ class ConsoleOnlyFilter(logging.Filter):
             record: Logging record being filtered.
 
         Returns:
-            ``True`` for DEBUG and INFO records; otherwise, ``False``.
+            ``True`` for records at DEBUG or above.
         """
-        return record.levelno in (logging.DEBUG, logging.INFO)
+        return record.levelno >= logging.DEBUG
 
 
 class ColoredConsoleFormatter(logging.Formatter):
@@ -165,8 +165,8 @@ class AsyncDatabaseBatchHandler(logging.Handler):
     """Persist WARNING+ records in batches on a dedicated worker thread.
 
     The worker owns the asyncio event loop used by the log database engine. It
-    flushes when the batch threshold is reached, the interval expires, or the
-    handler is closed.
+    flushes immediately for ERROR/CRITICAL records, when the batch threshold is
+    reached, when the interval expires, or when the handler is closed.
     """
 
     def __init__(
@@ -240,8 +240,11 @@ class AsyncDatabaseBatchHandler(logging.Handler):
                     overflow = True
                 else:
                     self._queue.append(log_item)
-                    if len(self._queue) >= self._batch_threshold:
-                        self._condition.notify()
+                    if len(self._queue) >= self._batch_threshold or log_item.level in {
+                        "ERROR",
+                        "CRITICAL",
+                    }:
+                        self._condition.notify_all()
 
             if overflow:
                 self._fallback_to_terminal(
@@ -261,7 +264,12 @@ class AsyncDatabaseBatchHandler(logging.Handler):
                 with self._condition:
                     self._condition.wait_for(
                         lambda: (
-                            len(self._queue) >= self._batch_threshold or self._closed
+                            len(self._queue) >= self._batch_threshold
+                            or any(
+                                item.level in {"ERROR", "CRITICAL"}
+                                for item in self._queue
+                            )
+                            or self._closed
                         ),
                         timeout=self._flush_interval_sec,
                     )
@@ -375,8 +383,8 @@ def setup_logging(
 ) -> AsyncDatabaseBatchHandler:
     """Configure console and database logging without replacing app handlers.
 
-    DEBUG and INFO records are sent to the colored console handler. WARNING and
-    higher records are queued for asynchronous database persistence.
+    All standard records are sent to the colored console handler. WARNING and
+    higher records are also queued for asynchronous database persistence.
 
     Args:
         batch_threshold: Number of records that triggers a database flush.

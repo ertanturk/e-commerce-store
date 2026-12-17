@@ -290,6 +290,11 @@ class CatalogService:
     ) -> ProductListResponse:
         """Return active products matching filters, price ranges, and pagination."""
         person = await self._get_person(raw_token) if raw_token else None
+        if query.include_inactive:
+            if person is None:
+                raise UnauthorizedException("Bearer token is required")
+            if person.role != "Admin":
+                raise ForbiddenException("Admin role required")
         if (
             query.min_price is not None
             and query.max_price is not None
@@ -304,6 +309,7 @@ class CatalogService:
                 min_price=query.min_price,
                 max_price=query.max_price,
                 in_stock=query.in_stock,
+                include_inactive=query.include_inactive,
                 sort=query.sort,
                 page=query.page,
                 limit=query.limit,
@@ -363,7 +369,11 @@ class CatalogService:
         """Return product details, active variants, ordered images, and ratings."""
         person = await self._get_person(raw_token) if raw_token else None
         try:
-            details = await get_product_details(self.main_database, product_id)
+            details = await get_product_details(
+                self.main_database,
+                product_id,
+                include_inactive=person is not None and person.role == "Admin",
+            )
             if details is None:
                 raise NotFoundException("Product not found")
             product, variants, images, average_rating, review_count = details

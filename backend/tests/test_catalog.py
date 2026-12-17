@@ -500,6 +500,7 @@ async def test_product_router_forwards_filter_sort_pagination(catalog_client):
         "min_price": Decimal(10),
         "max_price": Decimal(50),
         "in_stock": True,
+        "include_inactive": False,
         "sort": "price_asc",
         "page": 2,
         "limit": 5,
@@ -553,6 +554,32 @@ async def test_category_repository_failure_is_internal_error(service, monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_include_inactive_products_requires_admin(service, monkeypatch):
+    with pytest.raises(UnauthorizedException):
+        await service.products_get(ProductListQuery(include_inactive=True))
+
+    monkeypatch.setattr(
+        service, "_get_person", AsyncMock(return_value=ns(role="Customer"))
+    )
+    with pytest.raises(ForbiddenException):
+        await service.products_get(
+            ProductListQuery(include_inactive=True), raw_token="customer"
+        )
+
+    monkeypatch.setattr(
+        service, "_get_person", AsyncMock(return_value=ns(role="Admin", person_id=1))
+    )
+    monkeypatch.setattr(
+        catalog_module, "list_products", AsyncMock(return_value=([], 0))
+    )
+    monkeypatch.setattr(service, "_record_event", AsyncMock())
+    await service.products_get(
+        ProductListQuery(include_inactive=True), raw_token="admin"
+    )
+    assert catalog_module.list_products.await_args.kwargs["include_inactive"] is True
+
+
+@pytest.mark.asyncio
 async def test_products_get_forwards_filters_and_creates_search_telemetry(
     service, monkeypatch
 ):
@@ -584,6 +611,7 @@ async def test_products_get_forwards_filters_and_creates_search_telemetry(
         "min_price": Decimal(50),
         "max_price": Decimal(150),
         "in_stock": True,
+        "include_inactive": False,
         "sort": "price_desc",
         "page": 2,
         "limit": 10,
@@ -626,6 +654,15 @@ async def test_product_detail_success_not_found_and_repository_error(
     assert detail.product.average_rating == 4.5
     assert detail.product.review_count == 3
     assert telemetry.await_args.kwargs["product_id"] == 7
+    monkeypatch.setattr(
+        service,
+        "_get_person",
+        AsyncMock(return_value=ns(role="Admin", person_id=4)),
+    )
+    await service.products_detail_get(7, raw_token="admin-token")
+    assert (
+        catalog_module.get_product_details.await_args.kwargs["include_inactive"] is True
+    )
     monkeypatch.setattr(
         catalog_module, "get_product_details", AsyncMock(return_value=None)
     )

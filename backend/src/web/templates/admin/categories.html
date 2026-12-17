@@ -1,0 +1,51 @@
+{% extends "admin/base.html" %}
+{% block title %}Kategoriler{% endblock %}
+{% block section_label %}Kategoriler{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><p class="eyebrow">KATALOG</p><h1>Kategoriler</h1><p class="muted">Mağaza kategorilerinizi oluşturun ve hiyerarşilerini düzenleyin. Pasif kategoriler düzenlenmek üzere burada kalır.</p></div>
+  <span class="page-count">{{ category_choices|length }} kategori</span>
+</header>
+<section class="panel form-panel">
+  <details>
+    <summary class="section-summary"><span><strong>Kategori oluştur</strong><small>Kataloğa yeni bir kategori ekleyin.</small></span><span class="button button-small">Yeni kategori +</span></summary>
+    <form method="post" action="/admin/categories" class="admin-form form-grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>Kategori adı<input name="name" required maxlength="150"></label>
+      <label>URL kısa adı<input name="slug" required maxlength="180"></label>
+      <label>Üst kategori<select name="parent_id"><option value="">Ana kategori</option>{% for category_id, label in category_choices %}<option value="{{ category_id }}">{{ label }}</option>{% endfor %}</select></label>
+      <label>Durum<select name="is_active"><option value="true">Aktif</option><option value="false">Pasif</option></select></label>
+      <label class="form-span">Açıklama<textarea name="description" rows="2"></textarea></label>
+      <div class="form-actions form-span"><button class="button" type="submit">Kategori oluştur</button></div>
+    </form>
+  </details>
+</section>
+{% macro rows(items, depth=0) %}
+  {% for category in items %}
+  <tr>
+    <td><strong class="table-primary">{{ "— " * depth }}{{ category.name }}</strong><small class="table-secondary">{{ category.slug }}</small></td>
+    <td>{{ category.category_id }}</td><td>{{ category.parent_id or "—" }}</td>
+    <td><span class="status-badge {{ 'status-paid' if category.is_active else 'status-inactive' }}">{{ "Aktif" if category.is_active else "Pasif" }}</span></td>
+    <td class="table-actions">
+      <details class="inline-editor"><summary class="text-button">Düzenle</summary>
+        <form method="post" action="/admin/categories/{{ category.category_id }}" class="admin-form compact-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label>Kategori adı<input name="name" required maxlength="150" value="{{ category.name }}"></label>
+          <label>URL kısa adı<input name="slug" required maxlength="180" value="{{ category.slug }}"></label>
+          <label>Üst kategori<select name="parent_id"><option value="">Ana kategori</option>{% for category_id, label in category_choices %}<option value="{{ category_id }}" {% if category.parent_id == category_id %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+          <label>Durum<select name="is_active"><option value="true" {% if category.is_active %}selected{% endif %}>Aktif</option><option value="false" {% if not category.is_active %}selected{% endif %}>Pasif</option></select></label>
+          <label class="form-span">Açıklama<textarea name="description" rows="2">{{ category.description or "" }}</textarea></label>
+          <button class="button button-small" type="submit">Değişiklikleri kaydet</button>
+        </form>
+      </details>
+      <form method="post" action="/admin/categories/{{ category.category_id }}/delete" class="inline-form" onsubmit="return confirm('Bu kategoriyi silmek istiyor musunuz?')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button button-small button-danger" type="submit">Sil</button></form>
+    </td>
+  </tr>
+  {% if category.children %}{{ rows(category.children, depth + 1) }}{% endif %}
+  {% endfor %}
+{% endmacro %}
+<section class="panel table-panel">
+  <div class="panel-heading"><div><h2>Tüm kategoriler</h2><p class="chart-subtitle">Pasif kategorileri de buradan düzenleyebilirsiniz.</p></div></div>
+  {% if categories %}<div class="table-wrap"><table><thead><tr><th>Kategori</th><th>ID</th><th>Üst kategori</th><th>Durum</th><th>İşlemler</th></tr></thead><tbody>{{ rows(categories) }}</tbody></table></div>
+  {% else %}<div class="empty-state">Henüz kategori yok. İlk kategorinizi yukarıdan oluşturun.</div>{% endif %}
+</section>
+{% endblock %}

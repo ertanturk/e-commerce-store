@@ -23,6 +23,7 @@ class MockPaymentRequest(BaseModel):
     method: PaymentMethod
     installment_count: int
     callback_url: AnyHttpUrl
+    return_url: AnyHttpUrl | None = None
 
 
 class MockRefundRequest(BaseModel):

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...config.settings import get_settings
 from ...database.models.main.main_model import (
     Order,
     OrderItem,
@@ -24,6 +25,8 @@ from ...database.repositories.main.shipment_repository import (
     update_shipment,
     update_shipment_from_webhook,
 )
+from ...providers.dependencies import get_shipping_provider
+from ...providers.shipping.base import ShipmentRequest, ShippingProvider
 from ...schemas.common import PaginationResponse
 from ...schemas.shipment import (
     CreateShipmentRequest,
@@ -59,10 +62,13 @@ class ShipmentsService:
         main_database: AsyncSession,
         jwt: JWTTokenProvider,
         verifier: SignatureVerifier,
+        shipping_provider: ShippingProvider | None = None,
     ) -> None:
         self.main_database = main_database
         self.jwt = jwt
         self.verifier = verifier
+        self.shipping_provider = shipping_provider or get_shipping_provider()
+        self.settings = get_settings()
 
     async def create(
         self, raw_token: str, payload: CreateShipmentRequest
@@ -112,6 +118,9 @@ class ShipmentsService:
             shipment, items = result
             await self.main_database.commit()
             await self.main_database.refresh(shipment)
+            if shipment.type == "Outbound" and shipment.tracking_url is None:
+                await self.create_outbound_for_paid_order(shipment.order_id)
+                await self.main_database.refresh(shipment)
             logger.info(
                 "Shipment created",
                 extra={
@@ -134,6 +143,99 @@ class ShipmentsService:
             await self.main_database.rollback()
             logger.exception("Failed to create shipment")
             raise InternalServerException("Failed to create shipment") from exc
+
+    async def create_outbound_for_paid_order(self, order_id: int) -> Shipment | None:
+        """Create and submit one outbound shipment for a successfully paid order.
+
+        A committed shipment with no tracking URL is retained when provider
+        submission fails so a retried payment webhook can submit it again.
+        """
+        try:
+            order = await self.main_database.scalar(
+                select(Order).where(Order.order_id == order_id)
+            )
+            if order is None:
+                raise NotFoundException("Order not found")
+            if order.status not in {"Paid", "Preparing"}:
+                return None
+
+            shipment = await self.main_database.scalar(
+                select(Shipment).where(
+                    Shipment.order_id == order_id,
+                    Shipment.type == "Outbound",
+                )
+            )
+            if shipment is None:
+                items = list(
+                    (
+                        await self.main_database.scalars(
+                            select(OrderItem).where(OrderItem.order_id == order_id)
+                        )
+                    ).all()
+                )
+                if not items:
+                    raise ConflictException("Paid order has no items to ship")
+                result = await create_shipment_with_items(
+                    self.main_database,
+                    Shipment(
+                        order_id=order_id,
+                        type="Outbound",
+                        carrier="Mock Carrier",
+                        status="Preparing",
+                    ),
+                    [
+                        ShipmentItem(
+                            order_item_id=item.order_item_id,
+                            quantity=item.quantity,
+                        )
+                        for item in items
+                    ],
+                )
+                if result is None:
+                    raise ConflictException("Paid order cannot be shipped")
+                shipment, _ = result
+                shipment.tracking_number = f"MOCK-{shipment.shipment_id}"
+                await self.main_database.commit()
+
+            if shipment.status != "Preparing" or shipment.tracking_url:
+                return shipment
+            tracking_number = shipment.tracking_number
+            if tracking_number is None:
+                tracking_number = f"MOCK-{shipment.shipment_id}"
+                shipment.tracking_number = tracking_number
+                await self.main_database.commit()
+
+            response = await self.shipping_provider.create_shipment(
+                ShipmentRequest(
+                    shipment_id=shipment.shipment_id,
+                    carrier=shipment.carrier,
+                    tracking_number=tracking_number,
+                    callback_url=self.settings.SHIPMENT_WEBHOOK_URL,
+                )
+            )
+            shipment.tracking_url = str(response.tracking_url)
+            await self.main_database.commit()
+            await self.main_database.refresh(shipment)
+            logger.info(
+                "Paid order shipment submitted",
+                extra={"shipment_id": shipment.shipment_id, "order_id": order_id},
+            )
+            return shipment
+        except HTTPException:
+            await self.main_database.rollback()
+            raise
+        except ConflictException, NotFoundException:
+            await self.main_database.rollback()
+            raise
+        except IntegrityError as exc:
+            await self.main_database.rollback()
+            raise ConflictException("Duplicate outbound shipment") from exc
+        except Exception as exc:
+            await self.main_database.rollback()
+            logger.exception(
+                "Failed to submit paid order shipment", extra={"order_id": order_id}
+            )
+            raise InternalServerException("Failed to submit shipment") from exc
 
     async def handle_webhook(
         self, request: Request, signature: str | None

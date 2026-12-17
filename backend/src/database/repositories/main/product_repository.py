@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import Literal
 
-from sqlalchemy import delete, exists, func, or_, select, true, update
+from sqlalchemy import delete, exists, func, literal, or_, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.database.models.main.main_model import (
@@ -24,6 +24,7 @@ async def list_products(
     min_price: Decimal | None = None,
     max_price: Decimal | None = None,
     in_stock: bool | None = None,
+    include_inactive: bool = False,
     sort: Literal["newest", "price_asc", "price_desc"] = "newest",
     page: int = 1,
     limit: int = 20,
@@ -48,7 +49,7 @@ async def list_products(
     effective_price = func.coalesce(
         ProductVariant.discount_price, ProductVariant.base_price
     )
-    variant_filters = [ProductVariant.is_active == true()]
+    variant_filters = [] if include_inactive else [ProductVariant.is_active == true()]
     if in_stock is True:
         variant_filters.append(ProductVariant.stock > 0)
     elif in_stock is False:
@@ -67,15 +68,17 @@ async def list_products(
         .group_by(ProductVariant.product_id)
         .subquery()
     )
-    conditions = [Product.is_active == true()]
+    conditions = [] if include_inactive else [Product.is_active == true()]
     if category_id is not None:
         conditions.append(Product.category_id == category_id)
     if search:
-        matching_sku = exists().where(
+        sku_filters = [
             ProductVariant.product_id == Product.product_id,
-            ProductVariant.is_active == true(),
             ProductVariant.sku.ilike(f"%{search}%"),
-        )
+        ]
+        if not include_inactive:
+            sku_filters.append(ProductVariant.is_active == true())
+        matching_sku = exists().where(*sku_filters)
         conditions.append(or_(Product.name.ilike(f"%{search}%"), matching_sku))
     count_conditions = [
         *conditions,
@@ -132,9 +135,9 @@ async def list_products(
 
 
 async def get_product_details(
-    session: AsyncSession, product_id: int
+    session: AsyncSession, product_id: int, *, include_inactive: bool = False
 ) -> tuple[Product, list[ProductVariant], list[ProductImage], float | None, int] | None:
-    """Load a product, active variants, images, and approved review summary.
+    """Load a product, its variants, images, and approved review summary.
 
     Args:
         session: Database session to query.
@@ -146,7 +149,7 @@ async def get_product_details(
     product = await session.scalar(
         select(Product).where(
             Product.product_id == product_id,
-            Product.is_active == true(),
+            *([] if include_inactive else [Product.is_active == true()]),
         )
     )
     if product is None:
@@ -157,7 +160,7 @@ async def get_product_details(
                 select(ProductVariant)
                 .where(
                     ProductVariant.product_id == product_id,
-                    ProductVariant.is_active == true(),
+                    *([] if include_inactive else [ProductVariant.is_active == true()]),
                 )
                 .order_by(ProductVariant.variant_id.asc())
             )
@@ -389,7 +392,7 @@ async def delete_product_variant(
         .where(ProductVariant.product_id == product_id)
     )
     has_order_history = await session.scalar(
-        select(exists().where(OrderItem.variant_id == variant_id))
+        select(literal(True)).where(exists().where(OrderItem.variant_id == variant_id))
     )
     if (variant_count or 0) <= 1 or has_order_history:
         return False

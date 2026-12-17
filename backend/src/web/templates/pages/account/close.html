@@ -1,0 +1,47 @@
+{% extends "base.html" %} {% block title %}Hesabı kapat — {{ brand_name }}{%
+endblock %} {% block content %}
+<section class="section account-page">
+    <p class="eyebrow">HESAP MERKEZİ</p>
+    <h1>Hesabınızı kapatın</h1>
+    {% include "pages/account/nav.html" %}
+    <div class="notice notice-warning" role="alert">
+        <strong>Bu işlem hesabınızı kapatır.</strong>
+        <p>
+            Hesabınıza erişiminiz sona erer. Kapanış, devam eden siparişler
+            varsa tamamlanamayabilir. Bu işlem geri alınamaz.
+        </p>
+    </div>
+    {% if error %}
+    <div class="notice notice-danger" role="alert">{{ error }}</div>
+    {% endif %}
+    <form
+        action="/account/close"
+        method="post"
+        class="content-card account-close-form"
+    >
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="form-field">
+            <label for="</h1></strong></p>confirmation"
+                >Onaylamak için <strong>KAPAT</strong> yazın</label
+            >
+            <input
+                id="confirmation"
+                name="confirmation"
+                autocomplete="off"
+                required
+                aria-describedby="close-help"
+                value="{{ form_values.get('confirmation', '') }}"
+            />
+            <small id="close-help" class="field-hint"
+                >Hesap kapatma talebini yalnızca açıkça onayladığınızda
+                işleriz.</small
+            >
+        </div>
+        <div class="form-actions">
+            <button class="button button-danger" type="submit">
+                Hesabımı kapat
+            </button>
+        </div>
+    </form>
+</section>
+{% endblock %}

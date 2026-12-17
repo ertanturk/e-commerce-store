@@ -1,55 +1,24 @@
-{% extends "base.html" %} {% block title %}Home | ShopEase{% endblock %} {%
-block content %}
-
-<section class="hero">
-    <div class="hero-content">
-        <p class="eyebrow">WELCOME TO SHOEASE</p>
-
-        <h1>Smart Shopping.<br />Better Living.</h1>
-
-        <p>Discover products that make your everyday life better.</p>
-
-        <a href="/products" class="primary-button"> Explore Products </a>
+﻿{% extends "base.html" %}
+{% block title %}{{ brand_name }} — Elde hazırlanmış dekoratif kreasyonlar{% endblock %}
+{% block content %}
+<section class="hero-wrap">
+    <div class="hero-copy">
+        <p class="eyebrow">ELDE HAZIRLANMIŞ, HER BİRİ KENDİNE ÖZGÜ</p>
+        <h1>Küçük detaylarda<br /><em>evinize ait</em> bir his.</h1>
+        <p class="hero-description">El emeği dekoratif parçalar; doğal dokulardan, farklı malzemelerden ve özenli bir üretim sürecinden ilham alıyor.</p>
+        <div class="hero-actions"><a href="/creations" class="button">Kreasyonları keşfet <span aria-hidden="true">↗</span></a><a href="/our-story" class="text-link">Hikâyemizi tanıyın <span aria-hidden="true">→</span></a></div>
+        <p class="hero-note"><span aria-hidden="true">✳</span> El yapımı dekoratif objeler</p>
+    </div>
+    <div class="hero-art" aria-label="Koleksiyondan gerçek ürün fotoğrafı">
+        {% set hero_product = products | selectattr('primary_image_url') | first %}
+        {% if hero_product %}<img src="{{ hero_product.primary_image_url }}" alt="{{ hero_product.name }}" fetchpriority="high" /><span class="image-caption">Koleksiyondan bir parça</span>
+        {% else %}<div class="photo-placeholder" role="img" aria-label="Ürün fotoğrafları yakında burada gösterilecek"><span class="placeholder-sun" aria-hidden="true">✳</span><span>El emeği, kendine özgü</span></div>{% endif %}
+        <span class="hero-stamp" aria-hidden="true">made<br />by hand</span>
     </div>
 </section>
-
-<section class="featured">
-    <div class="section-heading">
-        <div>
-            <p class="eyebrow">OUR COLLECTION</p>
-            <h2>Featured Products</h2>
-        </div>
-
-        <a href="/products">View all products →</a>
-    </div>
-
-    <div class="product-grid">
-        {% for product in products %}
-
-        <article class="product-card">
-            <div class="product-image">
-                {% if product.primary_image_url %}
-                <img
-                    src="{{ product.primary_image_url }}"
-                    alt="{{ product.name }}"
-                />
-                {% else %}
-                <span>No image available</span>
-                {% endif %}
-            </div>
-
-            <div class="product-info">
-                <h3>{{ product.name }}</h3>
-                <p class="price">{{ product.starting_price }} ₺</p>
-            </div>
-        </article>
-
-        {% else %}
-
-        <p>No products are available yet.</p>
-
-        {% endfor %}
-    </div>
-</section>
-
+{% if categories %}<section class="section section-categories" aria-labelledby="categories-heading"><div class="section-heading"><div><p class="eyebrow">BULUN</p><h2 id="categories-heading">Size yakın olanı keşfedin</h2></div><a class="text-link" href="/creations">Tüm koleksiyon <span aria-hidden="true">→</span></a></div><div class="category-list">{% for category in categories %}<a class="category-link" href="/creations?category_id={{ category.category_id }}"><span>{{ category.name }}</span><span aria-hidden="true">↗</span></a>{% endfor %}</div></section>{% endif %}
+<section class="section featured-section" aria-labelledby="featured-heading"><div class="section-heading"><div><p class="eyebrow">KÜÇÜK BİR SEÇKİ</p><h2 id="featured-heading">Elde hazırlanmış kreasyonlar</h2><p class="section-intro">Her parça, üreticisinin emeğini ve dokunuşunu taşır.</p></div><a class="text-link" href="/creations">Tümünü gör <span aria-hidden="true">→</span></a></div>
+{% if catalog_error %}<div class="notice notice-info" role="status">Koleksiyon şu anda yüklenemedi. Lütfen biraz sonra yeniden deneyin.</div>{% elif products %}<div class="product-grid">{% for product in products %}{% include "components/product_card.html" %}{% endfor %}</div>{% else %}<div class="empty-state"><span class="empty-mark" aria-hidden="true">✳</span><h3>Yeni kreasyonlar hazırlanıyor</h3><p>Koleksiyonda şu anda görüntülenecek bir parça yok.</p></div>{% endif %}</section>
+<section class="story-band"><div class="story-band-mark" aria-hidden="true">✳</div><div><p class="eyebrow">HER PARÇANIN ARDINDA BİR EMEK VAR</p><h2>Biraz sabır,<br /><em>çokça el emeği.</em></h2><p>Bu küçük koleksiyon, annemin hobi olarak ürettiği dekoratif parçalardan doğuyor. Her kreasyon, kendi malzemesi ve üretim süreciyle şekilleniyor.</p><a href="/our-story" class="text-link">Hikâyenin devamı <span aria-hidden="true">→</span></a></div></section>
+<section class="contact-callout"><p class="eyebrow">BİR SORUNUZ MU VAR?</p><h2>Bir kreasyon hakkında<br /><em>konuşalım.</em></h2><p>Bir parça hakkında soru sormak veya benzer bir kreasyonu danışmak için bize ulaşabilirsiniz. Mesajınızı siz gönderirsiniz; bu bir sipariş ya da stok ayırma talebi oluşturmaz.</p><div class="hero-actions">{% if contact_email_url %}<a class="button" href="{{ contact_email_url }}">E-posta gönder <span aria-hidden="true">↗</span></a>{% endif %}{% if whatsapp_url %}<a class="button button-outline" href="{{ whatsapp_url }}" target="_blank" rel="noopener noreferrer">WhatsApp <span aria-hidden="true">↗</span></a>{% endif %}<a class="text-link" href="/contact">İletişim seçenekleri <span aria-hidden="true">→</span></a></div></section>
 {% endblock %}

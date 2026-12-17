@@ -29,5 +29,12 @@ async def process_notification(data: MockNotificationRequest) -> None:
     INBOX.appendleft(record)
     logger.info(
         "Mock notification sent",
-        extra={"event": "notification.sent", "context": {"channel": data.channel}},
+        extra={
+            "event": "notification.sent",
+            "context": {
+                "channel": data.channel,
+                "target": data.target,
+                "verification_code": data.code,
+            },
+        },
     )

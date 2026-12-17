@@ -56,6 +56,7 @@ from ...utils.exceptions.exceptions import (
 )
 from ...utils.security.jwt import JWTTokenProvider
 from ...utils.security.signature import SignatureVerifier
+from .shipments import ShipmentsService
 
 logger = logging.getLogger(__name__)
 
@@ -76,11 +77,13 @@ class PaymentsService:
         telemetry_database: AsyncSession,
         jwt: JWTTokenProvider,
         verifier: SignatureVerifier,
+        shipments: ShipmentsService | None = None,
     ) -> None:
         self.main_database = main_database
         self.telemetry_database = telemetry_database
         self.jwt = jwt
         self.verifier = verifier
+        self.shipments = shipments
         self.settings = get_settings()
 
     async def create_payment(
@@ -88,6 +91,8 @@ class PaymentsService:
         raw_token: str,
         payload: CreatePaymentRequest,
         session_token: UUID | None = None,
+        *,
+        return_url: str | None = None,
     ) -> CreatePaymentResponse:
         """Create a pending payment, initialize checkout, and return its URL.
 
@@ -133,7 +138,7 @@ class PaymentsService:
             raise InternalServerException("Failed to create payment") from exc
 
         try:
-            gateway_redirect_url = await self._send_payment_request(payment)
+            gateway_redirect_url = await self._send_payment_request(payment, return_url)
         except HTTPException:
             logger.exception("Payment provider request failed")
             raise
@@ -204,6 +209,10 @@ class PaymentsService:
                 order.person_id,
                 payload.status,
             )
+        if payload.status == "Succeeded" and self.shipments is not None:
+            await self.shipments.create_outbound_for_paid_order(
+                updated_payment.order_id
+            )
         logger.info("Payment webhook processed")
         return PaymentWebhookResponse(
             payment_id=updated_payment.payment_id,
@@ -245,12 +254,18 @@ class PaymentsService:
         payment_id: int,
         payload: RefundPaymentRequest,
     ) -> RefundPaymentResponse:
-        """Refund a successful charge once, updating payment and order records."""
-        await self._get_admin_person(raw_token)
+        """Refund an owned successful charge once, updating payment and order records."""
+        person = await self._get_authenticated_person(raw_token)
         try:
             parent = await get_payment_by_id(self.main_database, payment_id)
             if parent is None:
                 raise NotFoundException("Parent charge payment not found")
+            if person.role != "Admin":
+                order = await self.main_database.get(Order, parent.order_id)
+                if order is None:
+                    raise NotFoundException("Parent charge order not found")
+                if order.person_id != person.person_id:
+                    raise ForbiddenException("Payment does not belong to this account")
             if parent.type != "Charge" or parent.status != "Succeeded":
                 raise ConflictException(
                     "Only successful charge payments can be refunded"
@@ -306,7 +321,9 @@ class PaymentsService:
             refund_payment=RefundPaymentSummaryResponse.model_validate(refund)
         )
 
-    async def _send_payment_request(self, payment: Payment) -> AnyHttpUrl:
+    async def _send_payment_request(
+        self, payment: Payment, return_url: str | None = None
+    ) -> AnyHttpUrl:
         """Initialize provider checkout and return its gateway redirect URL."""
         return await get_payment_provider().send_payment(
             request=PaymentRequest(
@@ -315,6 +332,7 @@ class PaymentsService:
                 method=payment.method,  # ty: ignore
                 installment_count=payment.installment_count,
                 callback_url=self.settings.PAYMENT_WEBHOOK_URL,
+                return_url=return_url,
             )
         )
 
@@ -330,13 +348,6 @@ class PaymentsService:
         if token_person is None:
             raise UnauthorizedException("Invalid token")
         return token_person[1]
-
-    async def _get_admin_person(self, raw_token: str) -> Person:
-        """Resolve bearer credentials and require the Admin role."""
-        person = await self._get_authenticated_person(raw_token)
-        if person.role != "Admin":
-            raise ForbiddenException("Admin role required")
-        return person
 
     async def _record_payment_result(
         self,

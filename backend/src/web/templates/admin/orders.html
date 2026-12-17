@@ -1,0 +1,46 @@
+{% extends "admin/base.html" %}
+{% block title %}Siparişler{% endblock %}
+{% block section_label %}Siparişler{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><p class="eyebrow">SATIŞ</p><h1>Siparişler</h1><p class="muted">Müşteri siparişlerini ve teslimat durumlarını takip edin.</p></div>
+  <span class="page-count">{{ pagination.total_items }} sipariş</span>
+</header>
+<section class="panel table-panel">
+  <div class="panel-heading">
+    <div><h2>Sipariş geçmişi</h2><p class="chart-subtitle">En yeni siparişler önce gösterilir.</p></div>
+    <form method="get" action="/admin/orders" class="filter-inline">
+      <label class="sr-only" for="order-status">Sipariş durumuna göre filtrele</label>
+      <select id="order-status" name="status">
+        <option value="" {% if not selected_status %}selected{% endif %}>Tüm durumlar</option>
+        {% for status in ["Pending", "Paid", "Preparing", "Shipped", "Delivered", "Cancelled", "Returned", "Refunded"] %}
+        <option value="{{ status }}" {% if selected_status == status %}selected{% endif %}>{{ status_labels.get(status, status) }}</option>
+        {% endfor %}
+      </select>
+      <button class="button button-small" type="submit">Filtrele</button>
+    </form>
+  </div>
+  {% if orders %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Sipariş</th><th>Müşteri</th><th>Durum</th><th>Toplam</th><th>Oluşturulma</th><th><span class="sr-only">İşlemler</span></th></tr></thead>
+    <tbody>
+      {% for order in orders %}
+      <tr>
+        <td><a href="/admin/orders/{{ order.order_id }}">{{ order.order_number }}</a></td>
+        <td>#{{ order.person_id }}</td>
+        <td><span class="status-badge status-{{ order.status|lower }}">{{ status_labels.get(order.status, order.status) }}</span></td>
+        <td class="numeric">{{ order.total_price }} ₺</td>
+        <td>{{ order.created_at }}</td>
+        <td><a class="text-button" href="/admin/orders/{{ order.order_id }}">Detaylar</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<div class="empty-state">Bu duruma uygun sipariş bulunamadı.</div>{% endif %}
+  <nav class="pagination" aria-label="Sipariş sayfaları">
+    {% if pagination.page > 1 %}<a href="?page={{ pagination.page - 1 }}{% if selected_status %}&amp;status={{ selected_status|urlencode }}{% endif %}">Önceki</a>{% endif %}
+    <span>Sayfa {{ pagination.page }} / {{ pagination.total_pages or 1 }} · {{ pagination.total_items }} sonuç</span>
+    {% if pagination.page < pagination.total_pages %}<a href="?page={{ pagination.page + 1 }}{% if selected_status %}&amp;status={{ selected_status|urlencode }}{% endif %}">Sonraki</a>{% endif %}
+  </nav>
+</section>
+{% endblock %}

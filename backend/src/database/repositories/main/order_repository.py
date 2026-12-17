@@ -5,7 +5,7 @@ import uuid
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import case, delete, exists, func, select, true, update
+from sqlalchemy import case, delete, exists, func, literal, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.database.models.main.main_model import (
@@ -49,6 +49,8 @@ async def checkout_order(
     person_id: int,
     shipping_address_id: int,
     coupon_code: str | None = None,
+    *,
+    use_billing_profile: bool = False,
 ) -> tuple[Order, list[OrderItem], CouponUsage | None] | None:
     """Convert a person's cart into an order in one atomic transaction.
 
@@ -57,6 +59,7 @@ async def checkout_order(
         person_id: Owner of the cart and new order.
         shipping_address_id: Address to snapshot onto the order.
         coupon_code: Optional coupon code to redeem.
+        use_billing_profile: Whether to snapshot the saved e-archive profile.
 
     Returns:
         The new order, its item snapshots, and optional coupon usage, or
@@ -96,10 +99,12 @@ async def checkout_order(
             Address.person_id == person_id,
         )
     )
-    billing = await session.scalar(
-        select(EArchive).where(EArchive.person_id == person_id)
-    )
-    if address is None or billing is None:
+    billing = None
+    if use_billing_profile:
+        billing = await session.scalar(
+            select(EArchive).where(EArchive.person_id == person_id)
+        )
+    if address is None or (use_billing_profile and billing is None):
         return None
     if any(
         not variant.is_active or not product.is_active or item.quantity < 1
@@ -232,11 +237,30 @@ async def checkout_order(
                     "tax_office",
                     "tax_number",
                 )
+            }
+            if billing is not None
+            else {
+                "customer_type": "Individual",
+                "recipient_name": address.recipient_name,
+                "recipient_phone": address.recipient_phone,
+                "billing_address": {
+                    key: getattr(address, key)
+                    for key in (
+                        "country",
+                        "province",
+                        "district",
+                        "neighborhood",
+                        "street",
+                        "building_no",
+                        "apartment_no",
+                        "zip_code",
+                    )
+                },
             },
             ensure_ascii=False,
             default=str,
         ),
-        billing_tc_no=billing.tc_no,
+        billing_tc_no=billing.tc_no if billing is not None else None,
     )
     try:
         async with session.begin_nested():
@@ -319,7 +343,7 @@ async def account_has_in_flight_orders(session: AsyncSession, person_id: int) ->
         .where(Person.person_id == person_id)
         .with_hint(Person, "WITH (UPDLOCK, HOLDLOCK)", dialect_name="mssql")
     )
-    stmt = select(
+    stmt = select(literal(True)).where(
         exists().where(
             Order.person_id == person_id,
             Order.status.in_(("Pending", "Paid", "Preparing", "Shipped")),
@@ -530,7 +554,7 @@ async def update_order_status(
         ),
     }
     if status in related_state and not await session.scalar(
-        select(related_state[status])
+        select(literal(True)).where(related_state[status])
     ):
         return None
     order.status = status

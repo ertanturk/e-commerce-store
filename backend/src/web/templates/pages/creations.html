@@ -1,0 +1,182 @@
+﻿{% extends "base.html" %} {% block title %}Koleksiyon — {{ brand_name }}{%
+endblock %} {% block content %}
+<section class="page-hero page-hero-small">
+    <p class="eyebrow">EL EMEĞİ DEKORATİF PARÇALAR</p>
+    <h1>Koleksiyon</h1>
+    <p>Her biri kendi karakterini taşıyan kreasyonlara göz atın.</p>
+</section>
+<section class="catalog-layout section">
+    <aside class="filter-panel" aria-labelledby="filter-heading">
+        <div class="filter-title">
+            <h2 id="filter-heading">Koleksiyonu daralt</h2>
+            {% if active_filters %}<a
+                class="text-link small-link"
+                href="/creations"
+                >Temizle</a
+            >{% endif %}
+        </div>
+        <form action="/creations" method="get" class="filter-form">
+            <label for="search">Ara</label
+            ><input
+                id="search"
+                name="search"
+                type="search"
+                value="{{ filters.search or '' }}"
+                placeholder="Kreasyon ara"
+            />
+            <label for="category">Kategori</label
+            ><select id="category" name="category_id">
+                <option value="">Tüm kategoriler</option>
+                {% for category in categories %}
+                <option
+                    value="{{ category.category_id }}"
+                    {% if filters.category_id is equalto category.category_id %}selected{% endif %}
+                >
+                    {{ category.name }}
+                </option>
+                {% endfor %}
+            </select>
+            <fieldset>
+                <legend>Fiyat aralığı (₺)</legend>
+                <div class="range-fields">
+                    <label
+                        ><span class="visually-hidden">En düşük fiyat</span
+                        ><input
+                            name="min_price"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value="{{ filters.min_price if filters.min_price is not none else '' }}"
+                            placeholder="En az" /></label
+                    ><label
+                        ><span class="visually-hidden">En yüksek fiyat</span
+                        ><input
+                            name="max_price"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value="{{ filters.max_price if filters.max_price is not none else '' }}"
+                            placeholder="En çok"
+                    /></label>
+                </div>
+            </fieldset>
+            <label for="availability">Stok durumu</label
+            ><select id="availability" name="in_stock">
+                <option value="">Tümü</option>
+                <option
+                    value="true"
+                    {%
+                    if
+                    filters.in_stock
+                    is
+                    sameas
+                    true
+                    %}selected{%
+                    endif
+                    %}
+                >
+                    Stokta olanlar
+                </option>
+                <option
+                    value="false"
+                    {%
+                    if
+                    filters.in_stock
+                    is
+                    sameas
+                    false
+                    %}selected{%
+                    endif
+                    %}
+                >
+                    Stokta olmayanlar
+                </option>
+            </select>
+            <label for="sort">Sıralama</label
+            ><select id="sort" name="sort">
+                <option
+                    value="newest"
+                    {% if filters.sort is equalto 'newest' %}selected{% endif %}
+                >
+                    En yeni
+                </option>
+                <option
+                    value="price_asc"
+                    {% if filters.sort is equalto 'price_asc' %}selected{% endif %}
+                >
+                    Fiyat: artan
+                </option>
+                <option
+                    value="price_desc"
+                    {% if filters.sort is equalto 'price_desc' %}selected{% endif %}
+                >
+                    Fiyat: azalan
+                </option>
+            </select>
+            <button class="button button-full" type="submit">
+                Sonuçları göster
+            </button>
+        </form>
+    </aside>
+    <div class="catalog-results">
+        <div class="catalog-toolbar">
+            <p>
+                {% if pagination %}{{ pagination.total_items }} kreasyon{% else
+                %}Kreasyonlar{% endif %}
+            </p>
+            {% if active_filters %}
+            <p class="filter-active">Filtreler uygulandı</p>
+            {% endif %}
+        </div>
+        {% if filter_error %}
+        <div class="notice notice-danger" role="alert">
+            <strong>Fiyat aralığı geçersiz.</strong>
+            <p>
+                En düşük fiyat, en yüksek fiyattan fazla olamaz. Değerleri
+                düzenleyip yeniden deneyin.
+            </p>
+        </div>
+        {% elif catalog_error %}
+        <div class="notice notice-danger" role="alert">
+            <strong>Koleksiyon yüklenemedi.</strong>
+            <p>İsteğiniz tamamlanamadı. Lütfen yeniden deneyin.</p>
+            <a class="text-link" href="/creations"
+                >Yenile <span aria-hidden="true">→</span></a
+            >
+        </div>
+        {% elif products %}
+        <div class="product-grid">
+            {% for product in products %}{% include
+            "components/product_card.html" %}{% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <span class="empty-mark" aria-hidden="true">⌕</span>
+            <h2>Bu filtrelerle eşleşen kreasyon yok</h2>
+            <p>
+                Arama veya filtreleri değiştirebilir, tüm koleksiyona
+                dönebilirsiniz.
+            </p>
+            <a href="/creations" class="button button-outline"
+                >Filtreleri temizle</a
+            >
+        </div>
+        {% endif %} {% if pagination and pagination.total_pages > 1 %}
+        <nav class="pagination" aria-label="Koleksiyon sayfaları">
+            {% if pagination.page > 1 %}<a
+                href="?{{ pagination_query }}&amp;page={{ pagination.page - 1 }}"
+                rel="prev"
+                >← Önceki</a
+            >{% endif %}<span
+                >Sayfa {{ pagination.page }} / {{ pagination.total_pages
+                }}</span
+            >{% if pagination.page < pagination.total_pages %}<a
+                href="?{{ pagination_query }}&amp;page={{ pagination.page + 1 }}"
+                rel="next"
+                >Sonraki →</a
+            >{% endif %}
+        </nav>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

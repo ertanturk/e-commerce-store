@@ -23,6 +23,7 @@ from src.database.repositories.main.shipment_repository import (
     update_shipment as repository_update_shipment,
 )
 from src.main import app
+from src.providers.shipping.base import ShipmentResponse as ProviderShipmentResponse
 from src.schemas.shipment import (
     CreateShipmentRequest,
     CreateShipmentResponse,
@@ -52,13 +53,16 @@ class FakeVerifier:
 
 
 def make_service(
-    db: object | None = None, verifier: object | None = None
+    db: object | None = None,
+    verifier: object | None = None,
+    provider: object | None = None,
 ) -> ShipmentsService:
     jwt = SimpleNamespace(hash_token=lambda token: f"hash:{token}")
     return ShipmentsService(
         db or AsyncMock(),
         jwt,  # type: ignore[arg-type]
         verifier or FakeVerifier(),  # type: ignore[arg-type]
+        provider,  # type: ignore[arg-type]
     )
 
 
@@ -208,6 +212,98 @@ async def test_create_shipment_validates_order_items_and_persists(monkeypatch):
     assert [(item.order_item_id, item.quantity) for item in items_arg] == [(22, 2)]
     db.commit.assert_awaited_once()
     db.refresh.assert_awaited_once_with(record)
+
+
+@pytest.mark.asyncio
+async def test_paid_order_creates_and_submits_outbound_shipment(monkeypatch):
+    db = AsyncMock()
+    db.scalar.side_effect = [order_record(7, 101), None]
+    db.scalars.return_value = SimpleNamespace(
+        all=lambda: [SimpleNamespace(order_item_id=22, quantity=2)]
+    )
+    shipment = shipment_record(tracking_number=None)
+    shipment.tracking_url = None
+    repository = AsyncMock(return_value=(shipment, []))
+    monkeypatch.setattr(shipments_module, "create_shipment_with_items", repository)
+    provider = SimpleNamespace(
+        create_shipment=AsyncMock(
+            return_value=ProviderShipmentResponse(
+                tracking_number="MOCK-41",
+                tracking_url="http://localhost:8001/track?tracking_number=MOCK-41",
+            )
+        )
+    )
+    service = make_service(db, provider=provider)
+
+    result = await service.create_outbound_for_paid_order(7)
+
+    assert result is shipment
+    assert shipment.tracking_number == "MOCK-41"
+    assert str(shipment.tracking_url).startswith("http://localhost:8001/track")
+    repository.assert_awaited_once()
+    db.commit.assert_awaited()
+    provider.create_shipment.assert_awaited_once()
+    provider_request = provider.create_shipment.await_args.args[0]
+    assert provider_request.shipment_id == 41
+    assert provider_request.tracking_number == "MOCK-41"
+    assert (
+        str(provider_request.callback_url)
+        == "http://localhost:8000/api/v1/shipments/webhook"
+    )
+
+
+@pytest.mark.asyncio
+async def test_paid_order_retries_existing_preparing_shipment(monkeypatch):
+    db = AsyncMock()
+    shipment = shipment_record()
+    shipment.tracking_url = None
+    db.scalar.side_effect = [order_record(7, 101), shipment]
+    provider = SimpleNamespace(
+        create_shipment=AsyncMock(
+            return_value=ProviderShipmentResponse(
+                tracking_number="TRACK-41",
+                tracking_url="http://localhost:8001/track?tracking_number=TRACK-41",
+            )
+        )
+    )
+    repository = AsyncMock()
+    monkeypatch.setattr(shipments_module, "create_shipment_with_items", repository)
+    service = make_service(db, provider=provider)
+
+    result = await service.create_outbound_for_paid_order(7)
+
+    assert result is shipment
+    repository.assert_not_awaited()
+    provider.create_shipment.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_admin_outbound_creation_submits_to_mock_when_url_is_missing(
+    monkeypatch,
+):
+    await authenticate_as(monkeypatch)
+    db = AsyncMock()
+    shipment = shipment_record()
+    shipment.tracking_url = None
+    db.scalar.side_effect = [7, order_record(7, 101), shipment]
+    db.scalars.return_value = SimpleNamespace(all=lambda: [22])
+    repository = AsyncMock(return_value=(shipment, []))
+    monkeypatch.setattr(shipments_module, "create_shipment_with_items", repository)
+    provider = SimpleNamespace(
+        create_shipment=AsyncMock(
+            return_value=ProviderShipmentResponse(
+                tracking_number="TRACK-41",
+                tracking_url="http://localhost:8001/track?tracking_number=TRACK-41",
+            )
+        )
+    )
+
+    result = await make_service(db, provider=provider).create(
+        "valid-token", create_request(tracking_url=None)
+    )
+
+    assert str(result.shipment.tracking_url).startswith("http://localhost:8001/track")
+    provider.create_shipment.assert_awaited_once()
 
 
 @pytest.mark.asyncio

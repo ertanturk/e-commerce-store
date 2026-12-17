@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from sqlalchemy import case, func, or_, select, true, update
+from sqlalchemy import case, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.database.models.main.main_model import Coupon, CouponUsage
@@ -215,23 +215,20 @@ async def update_coupon(
     Returns:
         The updated coupon, or ``None`` when it does not exist.
     """
+    coupon = await session.scalar(select(Coupon).where(Coupon.coupon_id == coupon_id))
+    if coupon is None:
+        return None
+
     update_data = dict(changes)
     update_data.pop("updated_at", None)
-
     if not update_data:
-        stmt = select(Coupon).where(Coupon.coupon_id == coupon_id)
-        return await session.scalar(stmt)
+        return coupon
 
-    update_data["updated_at"] = func.sysutcdatetime()
-
-    stmt = (
-        update(Coupon)
-        .where(Coupon.coupon_id == coupon_id)
-        .values(**update_data)
-        .returning(Coupon)
-    )
-
-    return await session.scalar(stmt)
+    for field, value in update_data.items():
+        setattr(coupon, field, value)
+    coupon.updated_at = func.sysutcdatetime()
+    await session.flush()
+    return coupon
 
 
 async def create_coupon_usage(session: AsyncSession, usage: CouponUsage) -> CouponUsage:

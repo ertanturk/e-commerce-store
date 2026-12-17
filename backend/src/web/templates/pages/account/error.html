@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block title %}İşlem tamamlanamadı — {{ brand_name }}{% endblock %}
+{% block content %}
+<section class="section account-page"><p class="eyebrow">HESABINIZ</p><h1>İşlem tamamlanamadı</h1><div class="notice notice-danger" role="alert">{{ error }}</div><a class="button" href="/account">Hesabıma dön</a></section>
+{% endblock %}

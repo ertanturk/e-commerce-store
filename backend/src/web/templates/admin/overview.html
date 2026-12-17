@@ -1,0 +1,43 @@
+{% extends "admin/base.html" %}
+{% block title %}Genel bakış{% endblock %}
+{% block section_label %}Genel bakış{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><p class="eyebrow">MAĞAZA ÖZETİ</p><h1>Mağaza performansı</h1><p class="muted">Satışları, çok satan ürünleri, son siparişleri ve kupon kullanımını tek ekranda izleyin.</p></div>
+  <a class="button" href="/admin/orders">Siparişleri incele <span aria-hidden="true">→</span></a>
+</header>
+<section class="overview-metrics" aria-label="Mağaza performans göstergeleri">
+  <article class="metric-card"><span class="metric-icon" aria-hidden="true">↗</span><div><p class="metric-label">Net satış</p><p class="metric-value">{{ sales.net_sales }} <span>₺</span></p><p class="metric-caption">Ödenmiş ve tamamlanmış siparişler</p></div></article>
+  <article class="metric-card"><span class="metric-icon" aria-hidden="true">▤</span><div><p class="metric-label">Satılan adet</p><p class="metric-value">{{ sales.units_sold }}</p><p class="metric-caption">Ödenmiş ve tamamlanmış siparişlerde</p></div></article>
+  <article class="metric-card"><span class="metric-icon" aria-hidden="true">◷</span><div><p class="metric-label">Ödenmiş sipariş</p><p class="metric-value">{{ sales.paid_orders }}</p><p class="metric-caption">Bekleyen, iptal ve iade siparişleri hariç</p></div></article>
+  <article class="metric-card"><span class="metric-icon" aria-hidden="true">％</span><div><p class="metric-label">Aktif kupon</p><p class="metric-value">{{ active_coupon_count }}</p><p class="metric-caption">Geçerlilik süresi devam eden kampanyalar</p></div></article>
+</section>
+<div class="chart-grid overview-charts">
+  <section class="panel chart-panel">
+    <div class="panel-heading"><div><h2>Satış eğilimi</h2><p class="chart-subtitle">Son 7 günün net sipariş tutarı</p></div><span class="chart-tag">GELİR · ₺</span></div>
+    <div class="sales-chart" role="img" aria-label="Son yedi gündeki günlük satış geliri">
+      {% for day in sales.daily_sales %}
+      <div class="sales-column"><span class="sales-column-value">{{ day.revenue }}</span><div class="sales-bar-track"><span style="height: {{ ((day.revenue / (max_daily_revenue if max_daily_revenue else 1)) * 100)|int }}%"></span></div><span class="sales-column-label">{{ weekday_labels.get(day.day, day.day) }}</span></div>
+      {% endfor %}
+    </div>
+  </section>
+  <section class="panel chart-panel">
+    <div class="panel-heading"><div><h2>Çok satanlar</h2><p class="chart-subtitle">Ödenmiş ve tamamlanmış siparişlerde satılan adet</p></div><a href="/admin/products">Ürünleri gör</a></div>
+    {% if sales.top_products %}<ul class="chart-list">{% for product in sales.top_products %}<li><div class="chart-label"><span>{{ product.name }}</span><strong>{{ product.units_sold }} adet</strong></div><progress max="{{ sales.top_products[0].units_sold or 1 }}" value="{{ product.units_sold }}" aria-label="{{ product.name }}: {{ product.units_sold }} adet satıldı"></progress></li>{% endfor %}</ul>
+    {% else %}<div class="empty-state">Satış verileri ilk ödenmiş siparişten sonra görünür.</div>{% endif %}
+  </section>
+</div>
+<div class="dashboard-grid">
+  <section class="panel"><div class="panel-heading"><div><h2>Son siparişler</h2><p class="chart-subtitle">En son müşteri işlemleri</p></div><a href="/admin/orders">Tüm siparişler</a></div>
+    {% if orders %}<div class="table-wrap"><table><thead><tr><th>Sipariş</th><th>Müşteri</th><th>Durum</th><th>Tutar</th><th>Tarih</th></tr></thead><tbody>{% for order in orders %}<tr><td><a href="/admin/orders/{{ order.order_id }}">{{ order.order_number }}</a></td><td>#{{ order.person_id }}</td><td><span class="status-badge status-{{ order.status|lower }}">{{ status_labels.get(order.status, order.status) }}</span></td><td class="numeric">{{ order.total_price }} ₺</td><td>{{ order.created_at }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<div class="empty-state">Henüz sipariş yok.</div>{% endif %}
+  </section>
+  <div class="dashboard-rail">
+    <section class="panel"><div class="panel-heading"><div><h2>Aktif kuponlar</h2><p class="chart-subtitle">Kullanım ve kalan haklar</p></div><a href="/admin/coupons">Yönet</a></div>
+      {% if active_coupons %}<ul class="record-list coupon-usage-list">{% for coupon in active_coupons %}<li><div class="coupon-usage-copy"><strong>{{ coupon.code }}</strong><span>{{ coupon.name }}</span>{% if coupon.usage_limit_total %}<progress max="{{ coupon.usage_limit_total }}" value="{{ [coupon.times_used, coupon.usage_limit_total]|min }}" aria-label="{{ coupon.code }} kupon kullanım oranı"></progress>{% endif %}</div><span class="record-meta">{{ coupon.times_used }}{% if coupon.usage_limit_total %} / {{ coupon.usage_limit_total }} kullanım{% else %} kullanım{% endif %}</span></li>{% endfor %}</ul>
+      {% else %}<div class="empty-state">Şu anda geçerli kupon yok.</div>{% endif %}
+    </section>
+    <section class="panel"><div class="panel-heading"><div><h2>Katalog</h2><p class="chart-subtitle">{{ category_count }} kategori</p></div><a href="/admin/categories">Yönet</a></div><div class="quick-links"><a href="/admin/products">Ürünler <span>Kataloğu yönet</span></a><a href="/admin/coupons">Kuponlar <span>Kampanyaları izle</span></a></div></section>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends "base.html" %} {% block title %}Giriş yap — {{ brand_name }}{%
+endblock %} {% block content %}
+<section class="auth-page section">
+    <div class="auth-card">
+        <p class="eyebrow">HESABINIZA ERİŞİN</p>
+        <h1>Tekrar hoş geldiniz.</h1>
+        <p class="auth-intro">Devam etmek için hesabınızda oturum açın.</p>
+        {% if verified %}
+        <div class="notice notice-success" role="status">
+            İletişim doğrulaması tamamlandı. Giriş yapabilirsiniz.
+        </div>
+        {% endif %} {% if error %}
+        <div class="notice notice-danger" role="alert">{{ error }}</div>
+        {% endif %}
+        <form action="/web/auth/login" method="post" class="auth-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <input type="hidden" name="next_path" value="{{ next_path }}" />
+            <label for="username">Kullanıcı adı</label
+            ><input
+                id="username"
+                name="username"
+                type="text"
+                value="{{ username }}"
+                autocomplete="username"
+                maxlength="20"
+                required
+            />
+            <label for="password">Şifre</label
+            ><input
+                id="password"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                required
+            />
+            <button class="button button-full" type="submit">Giriş yap</button>
+        </form>
+        <p class="auth-help">
+            Henüz hesabınız yok mu? <a href="/web/auth/register">Kayıt olun</a>.
+        </p>
+    </div>
+</section>
+{% endblock %}

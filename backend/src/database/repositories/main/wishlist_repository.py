@@ -1,11 +1,12 @@
 """Async persistence interfaces for customer wishlists."""
 
-from sqlalchemy import delete, insert, select
+from sqlalchemy import case, delete, insert, or_, select, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.database.models.main.main_model import (
     Product,
+    ProductImage,
     ProductVariant,
     Wishlist,
     WishlistItem,
@@ -51,8 +52,14 @@ async def create_wishlist(session: AsyncSession, wishlist: Wishlist) -> Wishlist
 
 async def get_wishlist_details(
     session: AsyncSession, person_id: int
-) -> tuple[Wishlist, list[tuple[WishlistItem, ProductVariant, Product]]] | None:
-    """Load wishlist items with their product and variant data.
+) -> (
+    tuple[
+        Wishlist,
+        list[tuple[WishlistItem, ProductVariant, Product, ProductImage | None]],
+    ]
+    | None
+):
+    """Load wishlist items with their product, variant, and primary-image data.
 
     Args:
         session: Database session to query.
@@ -61,11 +68,29 @@ async def get_wishlist_details(
     Returns:
         The wishlist and joined item rows, or ``None`` when no wishlist exists.
     """
+    primary_image_id = (
+        select(ProductImage.image_id)
+        .where(
+            ProductImage.product_id == Product.product_id,
+            ProductImage.is_primary == true(),
+            or_(
+                ProductImage.variant_id == ProductVariant.variant_id,
+                ProductImage.variant_id.is_(None),
+            ),
+        )
+        .order_by(
+            case((ProductImage.variant_id == ProductVariant.variant_id, 0), else_=1)
+        )
+        .limit(1)
+        .correlate(Product, ProductVariant)
+        .scalar_subquery()
+    )
     stmt = (
-        select(Wishlist, WishlistItem, ProductVariant, Product)
+        select(Wishlist, WishlistItem, ProductVariant, Product, ProductImage)
         .outerjoin(WishlistItem, WishlistItem.wishlist_id == Wishlist.wishlist_id)
         .outerjoin(ProductVariant, ProductVariant.variant_id == WishlistItem.variant_id)
         .outerjoin(Product, Product.product_id == ProductVariant.product_id)
+        .outerjoin(ProductImage, ProductImage.image_id == primary_image_id)
         .where(Wishlist.person_id == person_id)
         .order_by(WishlistItem.wishlist_item_id.desc())
     )
@@ -75,9 +100,9 @@ async def get_wishlist_details(
         return None
 
     wishlist = rows[0][0]
-    items = [
-        (item, variant, product)
-        for _, item, variant, product in rows
+    items: list[tuple[WishlistItem, ProductVariant, Product, ProductImage | None]] = [
+        (item, variant, product, image)
+        for _, item, variant, product, image in rows
         if item is not None and variant is not None and product is not None
     ]
     return wishlist, items

@@ -7,6 +7,7 @@ import uuid
 import httpx
 
 from ..logger import get_logger
+from ..payment_state import complete_payment
 from ..schemas import MockPaymentRequest, MockPaymentWebhookPayload
 from .signment import sign_payload
 from .webhook import post_signed_webhook
@@ -55,13 +56,18 @@ async def process_payment(data: MockPaymentRequest) -> None:
             "context": {"payment_id": data.payment_id, "status": payload.status},
         },
     )
-    async with httpx.AsyncClient() as client:
-        await post_signed_webhook(
-            client=client,
-            callback_url=data.callback_url,
-            payload=payload_bytes,
-            signature=signed_payload,
-        )
+    try:
+        async with httpx.AsyncClient() as client:
+            await post_signed_webhook(
+                client=client,
+                callback_url=data.callback_url,
+                payload=payload_bytes,
+                signature=signed_payload,
+            )
+    except Exception:
+        complete_payment(data.payment_id, payload.status, callback_delivered=False)
+        raise
+    complete_payment(data.payment_id, payload.status, callback_delivered=True)
     logger.info(
         "Payment webhook delivered",
         extra={

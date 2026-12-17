@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Adreslerim — {{ brand_name }}{% endblock %}
+{% block content %}
+<section class="section account-page">
+  <p class="eyebrow">HESAP MERKEZİ</p>
+  <h1>Adreslerim</h1>
+  {% include "pages/account/nav.html" %}
+  {% if request.query_params.get('saved') %}<div class="notice notice-success" role="status">Adres bilgileriniz kaydedildi.</div>{% endif %}
+  {% if request.query_params.get('deleted') %}<div class="notice notice-success" role="status">Adresiniz silindi.</div>{% endif %}
+  {% if error %}<div class="notice notice-danger" role="alert">{{ error }}</div>{% endif %}
+
+  <details class="address-editor" {% if not editing_address_id and form_values %}open{% endif %}>
+    <summary><span><strong>Yeni adres ekle</strong><small>Teslimat adresi bilgilerinizi girin</small></span><span class="address-editor-icon" aria-hidden="true">+</span></summary>
+    <div class="address-editor-panel">
+      <form action="/account/addresses" method="post" class="auth-form account-form address-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        {% set new_values = form_values if not editing_address_id else {} %}
+        <div class="address-fields">
+          <div class="form-field"><label for="new-title">Adres başlığı</label><input id="new-title" name="title" required maxlength="100" placeholder="Örn. Ev, İş" value="{{ new_values.get('title', '') }}" />{% if not editing_address_id and field_errors.get('title') %}<small class="field-error">{{ field_errors.title }}</small>{% endif %}</div>
+          <div class="form-field"><label for="new-recipient">Alıcı adı soyadı</label><input id="new-recipient" name="recipient_name" autocomplete="name" required value="{{ new_values.get('recipient_name', '') }}" />{% if not editing_address_id and field_errors.get('recipient_name') %}<small class="field-error">{{ field_errors.recipient_name }}</small>{% endif %}</div>
+          <div class="form-field"><label for="new-phone">Telefon</label><input id="new-phone" name="recipient_phone" type="tel" autocomplete="tel" required value="{{ new_values.get('recipient_phone', '') }}" />{% if not editing_address_id and field_errors.get('recipient_phone') %}<small class="field-error">{{ field_errors.recipient_phone }}</small>{% endif %}</div>
+          <div class="form-field"><label for="new-country">Ülke</label><input id="new-country" name="country" autocomplete="country-name" required value="{{ new_values.get('country', 'Türkiye') }}" />{% if not editing_address_id and field_errors.get('country') %}<small class="field-error">{{ field_errors.country }}</small>{% endif %}</div>
+          <div class="form-field"><label for="new-province">İl</label><input id="new-province" name="province" autocomplete="address-level1" required value="{{ new_values.get('province', '') }}" />{% if not editing_address_id and field_errors.get('province') %}<small class="field-error">{{ field_errors.province }}</small>{% endif %}</div>
+          <div class="form-field"><label for="new-district">İlçe</label><input id="new-district" name="district" required value="{{ new_values.get('district', '') }}" />{% if not editing_address_id and field_errors.get('district') %}<small class="field-error">{{ field_errors.district }}</small>{% endif %}</div>
+          <div class="form-field"><label for="new-neighborhood">Mahalle</label><input id="new-neighborhood" name="neighborhood" required value="{{ new_values.get('neighborhood', '') }}" />{% if not editing_address_id and field_errors.get('neighborhood') %}<small class="field-error">{{ field_errors.neighborhood }}</small>{% endif %}</div>
+          <div class="form-field"><label for="new-street">Cadde / sokak</label><input id="new-street" name="street" autocomplete="address-line1" required value="{{ new_values.get('street', '') }}" />{% if not editing_address_id and field_errors.get('street') %}<small class="field-error">{{ field_errors.street }}</small>{% endif %}</div>
+          <div class="form-field"><label for="new-building">Bina no</label><input id="new-building" name="building_no" required value="{{ new_values.get('building_no', '') }}" />{% if not editing_address_id and field_errors.get('building_no') %}<small class="field-error">{{ field_errors.building_no }}</small>{% endif %}</div>
+          <div class="form-field"><label for="new-apartment">Daire no <span>(isteğe bağlı)</span></label><input id="new-apartment" name="apartment_no" value="{{ new_values.get('apartment_no', '') }}" /></div>
+          <div class="form-field"><label for="new-zip">Posta kodu</label><input id="new-zip" name="zip_code" autocomplete="postal-code" required value="{{ new_values.get('zip_code', '') }}" />{% if not editing_address_id and field_errors.get('zip_code') %}<small class="field-error">{{ field_errors.zip_code }}</small>{% endif %}</div>
+        </div>
+        <label class="checkbox-field"><input type="checkbox" name="is_default" {% if new_values.get('is_default') in ['on', 'true', '1'] %}checked{% endif %} /> <span>Varsayılan adresim olsun</span></label>
+        <div class="form-actions"><button class="button" type="submit">Adresi kaydet</button></div>
+      </form>
+    </div>
+  </details>
+
+  <section class="address-list" aria-labelledby="address-list-title">
+    <div class="section-heading"><div><p class="eyebrow">TESLİMAT</p><h2 id="address-list-title">Kayıtlı adresler</h2></div></div>
+    {% if addresses %}
+      <div class="account-record-list">
+      {% for address in addresses %}
+        {% set edit_values = form_values if editing_address_id == address.address_id else {} %}
+        <article class="content-card address-card">
+          <div class="address-card-heading">
+            <div>
+              <p class="record-label">ADRES ETİKETİ</p>
+              <h3>{{ address.title }}</h3>
+            </div>
+            {% if address.is_default %}<span class="status-badge">Varsayılan adres</span>{% endif %}
+          </div>
+          <div class="address-card-body">
+            <div class="address-location">
+              <span class="address-location-icon" aria-hidden="true">⌂</span>
+              <address>
+                <strong>{{ address.neighborhood }}, {{ address.street }} No: {{ address.building_no }}{% if address.apartment_no %}, Daire {{ address.apartment_no }}{% endif %}</strong>
+                <span>{{ address.district }} / {{ address.province }} {{ address.zip_code }}</span>
+                <span>{{ address.country }}</span>
+              </address>
+            </div>
+            <div class="address-contact">
+              <span class="address-detail-label">ALICI</span>
+              <strong>{{ address.recipient_name }}</strong>
+              <span class="address-detail-label">TELEFON</span>
+              <span>{{ address.recipient_phone }}</span>
+            </div>
+          </div>
+          <div class="address-card-footer">
+            <details class="address-edit" {% if editing_address_id == address.address_id %}open{% endif %}>
+              <summary>Adresi düzenle</summary>
+              <form action="/account/addresses/{{ address.address_id }}/edit" method="post" class="auth-form account-form address-form address-edit-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <div class="address-fields">
+                {% for name, label, current in [('title', 'Adres başlığı', address.title), ('recipient_name', 'Alıcı adı soyadı', address.recipient_name), ('recipient_phone', 'Telefon', address.recipient_phone), ('country', 'Ülke', address.country), ('province', 'İl', address.province), ('district', 'İlçe', address.district), ('neighborhood', 'Mahalle', address.neighborhood), ('street', 'Cadde / sokak', address.street), ('building_no', 'Bina no', address.building_no), ('apartment_no', 'Daire no', address.apartment_no or ''), ('zip_code', 'Posta kodu', address.zip_code)] %}
+                  <div class="form-field"><label for="{{ name }}-{{ address.address_id }}">{{ label }}</label><input id="{{ name }}-{{ address.address_id }}" name="{{ name }}" value="{{ edit_values.get(name, current) }}" {% if name != 'apartment_no' %}required{% endif %} />{% if editing_address_id == address.address_id and field_errors.get(name) %}<small class="field-error">{{ field_errors.get(name) }}</small>{% endif %}</div>
+                {% endfor %}
+                </div>
+                <label class="checkbox-field"><input type="checkbox" name="is_default" {% if edit_values.get('is_default') in ['on', 'true', '1'] or (not edit_values and address.is_default) %}checked{% endif %} /> <span>Varsayılan adresim olsun</span></label>
+                <div class="form-actions"><button class="button" type="submit">Değişiklikleri kaydet</button></div>
+              </form>
+            </details>
+            <div class="inline-actions">
+              {% if not address.is_default %}<form action="/account/addresses/{{ address.address_id }}/default" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button class="button button-outline" type="submit">Varsayılan yap</button></form>{% endif %}
+              <form action="/account/addresses/{{ address.address_id }}/delete" method="post" onsubmit="return confirm('Bu adresi silmek istediğinizden emin misiniz?')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button class="text-button text-button-danger" type="submit">Adresi sil</button></form>
+            </div>
+          </div>
+        </article>
+      {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state account-empty"><h3>Henüz adresiniz yok</h3><p>Yeni bir teslimat adresi eklediğinizde burada görüntülenir.</p></div>
+    {% endif %}
+  </section>
+</section>
+{% endblock %}

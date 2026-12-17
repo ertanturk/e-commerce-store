@@ -8,6 +8,7 @@ class CartItemDetailResponse(ORMModel):
     variant_id: int
     product_id: int
     product_name: str
+    primary_image_url: str | None = None
     color: str | None
     size: str | None
     sku: str
@@ -59,6 +60,7 @@ class WishlistItemDetailResponse(ORMModel):
     variant_id: int
     product_id: int
     product_name: str
+    primary_image_url: str | None = None
     color: str | None
     size: str | None
     base_price: Money

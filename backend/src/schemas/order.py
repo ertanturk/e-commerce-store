@@ -14,6 +14,7 @@ from src.schemas.shipment import ShipmentResponse
 class CheckoutRequest(BaseModel):
     shipping_address_id: int
     coupon_code: str | None = Field(default=None, max_length=50)
+    use_billing_profile: bool = False
 
 
 class OrderCreatedResponse(ORMModel):
@@ -76,9 +77,29 @@ class OrderListResponse(BaseModel):
     pagination: PaginationResponse
 
 
+class AdminSalesDay(BaseModel):
+    day: str
+    revenue: Money
+    order_count: int
+
+
+class AdminTopProduct(BaseModel):
+    name: str
+    units_sold: int
+
+
+class AdminSalesSummary(BaseModel):
+    paid_orders: int
+    units_sold: int
+    net_sales: Money
+    daily_sales: list[AdminSalesDay]
+    top_products: list[AdminTopProduct]
+
+
 class OrderDetailOrderResponse(OrderResponse):
     shipping_address_snapshot: str
     billing_snapshot: str
+    billing_tc_no: str | None = None
 
 
 class CouponUsageResponse(ORMModel):

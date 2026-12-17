@@ -573,7 +573,7 @@ class Coupon(Base):
             "usage_limit_per_person >= 1", name="CHK_Coupon_UsageLimitPerPerson"
         ),
         CheckConstraint("valid_until > valid_from", name="CHK_Coupon_ValidUntil"),
-        {"schema": "Shopping"},
+        {"schema": "Shopping", "implicit_returning": False},
     )
 
 
@@ -797,7 +797,7 @@ class Payment(Base):
             mssql_where=text("parent_payment_id IS NOT NULL"),
         ),
         Index("IX_Payment_OrderId", "order_id"),
-        {"schema": "Sales"},
+        {"schema": "Sales", "implicit_returning": False},
     )
 
 
@@ -870,7 +870,7 @@ class ShipmentItem(Base):
         ),
         CheckConstraint("quantity >= 1", name="CHK_ShipmentItem_Quantity"),
         Index("IX_ShipmentItem_OrderItemId", "order_item_id"),
-        {"schema": "Shipping"},
+        {"schema": "Shipping", "implicit_returning": False},
     )
 
 
@@ -935,5 +935,5 @@ class Comment(Base):
             "status",
             "created_at",
         ),
-        {"schema": "Catalog"},
+        {"schema": "Catalog", "implicit_returning": False},
     )

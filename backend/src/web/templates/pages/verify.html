@@ -1,0 +1,57 @@
+{% extends "base.html" %} {% block title %}İletişim doğrulama — {{ brand_name
+}}{% endblock %} {% block content %}
+<section class="auth-page section">
+    <div class="auth-card">
+        <p class="eyebrow">HESAP DOĞRULAMA</p>
+        <h1>İletişim bilgilerinizi doğrulayın</h1>
+        {% if error %}
+        <div class="notice notice-danger" role="alert">{{ error }}</div>
+        {% endif %} {% if complete %}
+        <div class="notice notice-success" role="status">
+            E-posta ve telefon doğrulamanız tamamlandı. Şimdi giriş
+            yapabilirsiniz.
+        </div>
+        <a class="button button-full" href="/web/auth/login?verified=true"
+            >Giriş yap</a
+        >
+        {% elif remaining %}
+        <p class="auth-intro">
+            Kayıt sırasında e-posta ve telefon için gönderilen kodları sırayla
+            girin. Kodlar yalnızca ilgili kanala iletilir; kodları kimseyle
+            paylaşmayın.
+        </p>
+        {% for channel in remaining %}
+        <form action="/web/auth/verify" method="post" class="auth-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <input type="hidden" name="channel" value="{{ channel }}" />
+            <label for="code-{{ channel }}"
+                >{{ 'E-posta' if channel == 'Email' else 'Telefon' }} doğrulama
+                kodu</label
+            >
+            <input
+                id="code-{{ channel }}"
+                name="code"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                pattern="[0-9]+"
+                maxlength="12"
+                required
+            />
+            <button class="button button-full" type="submit">
+                {{ 'E-postayı' if channel == 'Email' else 'Telefonu' }} doğrula
+            </button>
+        </form>
+        {% endfor %}
+        <p class="auth-help">
+            Kod yeniden gönderme işlemi bu API tarafından desteklenmiyor. Kod
+            süresi dolduysa destek kanallarından yardım alın.
+        </p>
+        {% else %}
+        <p class="auth-help">
+            Doğrulama oturumu geçersiz veya süresi dolmuş.
+            <a href="/web/auth/register">Kayıt sayfasına dönün</a>.
+        </p>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

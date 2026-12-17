@@ -1,0 +1,53 @@
+{% extends "base.html" %} {% block title %}İletişim — {{ brand_name }}{%
+endblock %} {% block content %}
+<section class="page-hero contact-hero">
+    <p class="eyebrow">BİZE ULAŞIN</p>
+    <h1>Bir sorunuz varsa,<br /><em>konuşalım.</em></h1>
+    <p>
+        Bir kreasyon hakkında bilgi almak veya benzer bir parça için danışmak
+        isterseniz size uygun kanalı seçin.
+    </p>
+</section>
+<section class="contact-options section">
+    {% if contact_email_url %}
+    <article class="contact-card">
+        <span class="contact-icon" aria-hidden="true">✉</span>
+        <p class="eyebrow">E-POSTA</p>
+        <h2>Bir not bırakın</h2>
+        <p>
+            Mesajınız e-posta uygulamanızda taslak olarak açılır. Göndermeden
+            önce gözden geçirebilirsiniz.
+        </p>
+        <a class="button button-outline" href="{{ contact_email_url }}"
+            >E-posta gönder <span aria-hidden="true">↗</span></a
+        >
+    </article>
+    {% endif %} {% if whatsapp_url %}
+    <article class="contact-card">
+        <span class="contact-icon" aria-hidden="true">↗</span>
+        <p class="eyebrow">WHATSAPP</p>
+        <h2>Mesajınızı yazın</h2>
+        <p>
+            WhatsApp harici bir hizmettir. Bağlantı yeni sekmede açılır ve
+            mesajı siz gönderirsiniz.
+        </p>
+        <a
+            class="button button-outline"
+            href="{{ whatsapp_url }}"
+            target="_blank"
+            rel="noopener noreferrer"
+            >WhatsApp'ı aç <span aria-hidden="true">↗</span></a
+        >
+    </article>
+    {% endif %} {% if not contact_email_url and not whatsapp_url %}
+    <div class="empty-state contact-empty">
+        <span class="empty-mark" aria-hidden="true">✳</span>
+        <h2>İletişim bilgileri henüz eklenmedi</h2>
+        <p>
+            Bu site için bir e-posta adresi veya WhatsApp numarası
+            yapılandırılmamış. Kullanılamayan iletişim düğmeleri gösterilmez.
+        </p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

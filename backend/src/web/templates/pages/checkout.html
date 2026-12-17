@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}Ödeme — {{ brand_name }}{% endblock %}
+{% block content %}
+{% if payment_error_order %}
+<section class="section checkout-page checkout-result-page">
+    <div class="payment-pending-card" role="status" aria-labelledby="checkout-result-title">
+        <span class="checkout-result-icon" aria-hidden="true">!</span>
+        <div class="checkout-result-copy">
+            <p class="eyebrow">ÖDEME BEKLİYOR</p>
+            <h1 id="checkout-result-title">Siparişiniz oluşturuldu</h1>
+            <p class="checkout-order-number">{{ payment_error_order.order_number }}</p>
+            <p>Ödeme şu anda başlatılamadı. Siparişiniz kaydedildi ve beklemede; durumunu hesabınızdan görüntüleyebilirsiniz.</p>
+            <a class="button" href="/account/orders/{{ payment_error_order.order_id }}">Siparişimi görüntüle</a>
+        </div>
+    </div>
+</section>
+{% else %}
+<section class="page-hero page-hero-small">
+    <p class="eyebrow">GÜVENLİ ÖDEME ADIMI</p>
+    <h1>Siparişinizi tamamlayın</h1>
+    <p>Teslimat adresinizi ve ödeme yönteminizi seçin.</p>
+</section>
+<section class="section checkout-page">
+    {% if error %}
+    <div class="notice notice-danger" role="alert">{{ error }}</div>
+    {% endif %}
+
+    {% if cart and cart.items %}
+    <div class="checkout-layout">
+        <form action="/checkout" method="post" class="checkout-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+
+            <section class="checkout-section" aria-labelledby="shipping-address-title">
+                <div class="checkout-section-heading">
+                    <span class="checkout-step">1</span>
+                    <div><p class="eyebrow">TESLİMAT</p><h2 id="shipping-address-title">Teslimat adresi</h2></div>
+                </div>
+                {% if addresses %}
+                <fieldset class="checkout-addresses">
+                    <legend class="visually-hidden">Teslimat adresi seçin</legend>
+                    {% for address in addresses %}
+                    <label class="checkout-choice">
+                        <input type="radio" name="shipping_address_id" value="{{ address.address_id }}" {% if selected_address_id %}{% if selected_address_id|string == address.address_id|string %}checked{% endif %}{% elif loop.first %}checked{% endif %} required />
+                        <span class="checkout-choice-copy">
+                            <strong>{{ address.title }} · {{ address.recipient_name }}</strong>
+                            <small>{{ address.neighborhood }}, {{ address.district }}, {{ address.province }} · {{ address.street }} {{ address.building_no }}{% if address.apartment_no %}, Daire {{ address.apartment_no }}{% endif %} · {{ address.recipient_phone }}</small>
+                        </span>
+                    </label>
+                    {% endfor %}
+                </fieldset>
+                <a class="text-link small-link" href="/account/addresses">Adreslerimi düzenle</a>
+                {% else %}
+                <p class="notice notice-warning">Ödeme için kayıtlı bir teslimat adresi gerekli.</p>
+                <a class="button button-outline" href="/account/addresses">Teslimat adresi ekle</a>
+                {% endif %}
+                {% if billing_profile_error %}
+                <p class="notice notice-warning" role="status">
+                    Fatura profiliniz şu anda yüklenemedi. Bireysel alışverişe devam edebilirsiniz; şirket faturası için lütfen tekrar deneyin.
+                    <a href="/account/billing">Fatura bilgilerine git</a>
+                </p>
+                {% elif billing_profile %}
+                <div class="checkout-billing-option">
+                    <p class="eyebrow">FATURA SEÇENEĞİ</p>
+                    <label class="checkout-choice checkout-billing-choice">
+                        <input type="checkbox" name="use_billing_profile" value="true" {% if use_billing_profile %}checked{% endif %} />
+                        <span class="checkout-choice-copy">
+                            <strong>Kayıtlı e-arşiv profilimi kullan</strong>
+                            {% if billing_profile.customer_type == "Company" %}
+                            <small>{{ billing_profile.company_title }} · {{ billing_profile.tax_office }} · Vergi no: {{ billing_profile.tax_number }}</small>
+                            {% else %}
+                            <small>Bireysel · T.C. kimlik no: {{ billing_profile.tc_no }}</small>
+                            {% endif %}
+                            <small>Bu profili kullanmak için kutuyu işaretleyin.</small>
+                        </span>
+                    </label>
+                </div>
+                {% else %}
+                <p class="notice notice-info" role="note">
+                    Standart bireysel alışverişte ayrı bir fatura profili gerekmez. Şirket faturası için
+                    <a href="/account/billing">fatura profili oluşturun</a>.
+                </p>
+                {% endif %}
+            </section>
+
+            <section class="checkout-section" aria-labelledby="payment-method-title">
+                <div class="checkout-section-heading">
+                    <span class="checkout-step">2</span>
+                    <div><p class="eyebrow">ÖDEME</p><h2 id="payment-method-title">Ödeme yöntemi</h2></div>
+                </div>
+                <fieldset class="payment-methods">
+                    <legend class="visually-hidden">Ödeme yöntemi seçin</legend>
+                    {% for method, label, detail in [
+                        ('Credit Card', 'Kredi kartı', 'Mock ödeme sayfasında simüle edilir'),
+                        ('Debit Card', 'Banka kartı', 'Mock ödeme sayfasında simüle edilir'),
+                        ('Bank Transfer', 'Banka havalesi', 'Mock ödeme sayfasında simüle edilir')
+                    ] %}
+                    <label class="payment-option">
+                        <input type="radio" name="method" value="{{ method }}" data-payment-method {% if selected_method|default('Credit Card') == method %}checked{% endif %} required />
+                        <span><strong>{{ label }}</strong><small>{{ detail }}</small></span>
+                    </label>
+                    {% endfor %}
+                </fieldset>
+                <div class="checkout-installments" data-payment-installments>
+                    <label for="installment-count">Taksit sayısı</label>
+                    <select id="installment-count" name="installment_count">
+                        {% for count in [1, 2, 3, 6, 9] %}
+                        <option value="{{ count }}" {% if selected_installment|default('1')|int == count %}selected{% endif %}>{% if count == 1 %}Tek çekim{% else %}{{ count }} taksit{% endif %}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <label class="checkout-coupon" for="coupon-code">İndirim kodu <span>(isteğe bağlı)</span></label>
+                <input id="coupon-code" name="coupon_code" type="text" maxlength="50" value="{{ coupon_code|default('') }}" autocomplete="off" />
+                <p class="payment-disclaimer">Bu geliştirme ortamında ödeme isteği mock ödeme servisine gönderilir. Kart numarası veya güvenlik kodu bu sayfada istenmez; sağlayıcının simülasyon sayfasına yönlendirilirsiniz.</p>
+            </section>
+
+            {% if not can_checkout %}
+            <div class="notice notice-warning" role="status">Sepetinizdeki ürünlerden biri seçilen miktarda stokta değil. Ödeme öncesinde sepetinizi güncelleyin.</div>
+            {% endif %}
+            <button class="button button-full checkout-submit" type="submit" {% if not addresses or not can_checkout %}disabled{% endif %}>Siparişi oluştur ve ödeme sayfasına geç</button>
+        </form>
+
+        <aside class="checkout-summary" aria-labelledby="checkout-summary-title">
+            <h2 id="checkout-summary-title">Sipariş özeti</h2>
+            <div class="checkout-summary-items">
+                {% for item in cart.items %}
+                <div class="checkout-summary-item">
+                    <span class="checkout-summary-quantity">{{ item.quantity }}×</span>
+                    <span class="checkout-summary-name">{{ item.product_name }}</span>
+                    <strong>{{ item.line_total|try_number }} ₺</strong>
+                </div>
+                {% endfor %}
+            </div>
+            <dl>
+                <div><dt>Ara toplam</dt><dd>{{ cart.summary.subtotal|try_number }} ₺</dd></div>
+                <div><dt>Varyant indirimi</dt><dd>−{{ cart.summary.variant_discount|try_number }} ₺</dd></div>
+                <div class="checkout-total"><dt>Ürünler toplamı</dt><dd>{{ cart.summary.items_total|try_number }} ₺</dd></div>
+            </dl>
+            <p class="checkout-discount-note">Varyant indirimi ürün fiyatlarına zaten uygulanmıştır. Girilen kupon kodu sipariş oluşturulurken ayrıca doğrulanır.</p>
+            <p>Kargo ve son sipariş tutarı, sunucu siparişi oluştururken hesaplanır.</p>
+            <a class="text-link" href="/cart">← Sepete dön</a>
+        </aside>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <span class="empty-mark" aria-hidden="true">♡</span>
+        <h2>Sepetiniz boş</h2>
+        <p>Ödeme adımına geçmek için önce sepetinize ürün ekleyin.</p>
+        <a class="button" href="/creations">Koleksiyonu keşfet</a>
+    </div>
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}

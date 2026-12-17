@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Yasal bilgiler — {{ brand_name }}{% endblock %}
+{% block content %}
+<section class="page-hero page-hero-small"><p class="eyebrow">AÇIK VE ERİŞİLEBİLİR BİLGİ</p><h1>Yasal bilgiler</h1><p>Bu alan, gerekli işletme ve hukuk bilgileri doğrulanıp yayımlandığında müşterilerin incelemesi için hazırlanmıştır.</p></section>
+<section class="legal-gate section"><div class="notice notice-warning"><strong>Satış ve ödeme işlevleri bu sitede etkin değildir.</strong><p>Satıcı kimliği, vergi ve işletme durumu, ETBİS/KEP uygulanabilirliği ve hukuki metinler doğrulanmadan gerçek sipariş alınmamalıdır. Aşağıdaki başlıklar yayımlanmaya hazır hukuki metinler değildir.</p></div>
+<div class="legal-link-list">{% for slug, title in legal_pages.items() %}<a href="/information/{{ slug }}"><span>{{ title }}</span><span aria-hidden="true">↗</span></a>{% endfor %}</div>
+<p class="legal-note">Bu sayfa bir hukuk danışmanlığı veya tamamlanmış yasal bilgilendirme metni değildir. Gerekli içerik, satıcının gerçek bilgileri ve Türkiye'de yetkin hukuk/muhasebe uzmanlarının incelemesiyle tamamlanmalıdır.</p></section>
+{% endblock %}
