@@ -276,7 +276,7 @@ This service simulates provider behavior for development and testing. It does no
 
 - Python `3.14` or newer.
 - [uv](https://docs.astral.sh/uv/) for workspace and dependency management.
-- Microsoft SQL Server and Microsoft ODBC Driver 18 for SQL Server. The configured connection uses Windows integrated authentication (`Trusted_Connection=yes`).
+- Microsoft SQL Server and Microsoft ODBC Driver 18 for SQL Server. The configured connection uses Windows integrated authentication but include password support (`Trusted_Connection=yes`).
 - The SQL Server Always Encrypted column master key and `CEK_Auto1` referenced by the table scripts, with the application's client environment configured to access the master key.
 
 ### Set up the project
