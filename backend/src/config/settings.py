@@ -20,8 +20,8 @@ class DatabaseSettings(BaseSettings):
     DB_HOST: str = "127.0.0.1"
     DB_PORT: int = Field(default=1433, ge=1, le=65535)
     DB_DRIVER: str = "ODBC Driver 18 for SQL Server"
-    DB_USER: str
-    DB_PASSWORD: SecretStr
+    DB_USER: str | None = None
+    DB_PASSWORD: SecretStr | None = None
 
     MAIN_DB_NAME: str
     TELEMETRY_DB_NAME: str
