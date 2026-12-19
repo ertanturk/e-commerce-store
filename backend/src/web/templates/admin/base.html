@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>{% block title %}Mağaza yönetimi{% endblock %} · Yönetim paneli</title>
-  <link rel="stylesheet" href="/static/css/admin.css?v=6">
+  <link rel="stylesheet" href="/static/css/admin.css?v=7">
 </head>
 <body>
 <div class="admin-shell">
@@ -19,6 +19,7 @@
       <a href="/admin" {% if request.url.path in ['/admin', '/admin/'] %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">⌂</span>Genel bakış</a>
       <a href="/admin/orders" {% if request.url.path.startswith('/admin/orders') %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">▤</span>Siparişler</a>
       <a href="/admin/products" {% if request.url.path.startswith('/admin/products') %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">◇</span>Ürünler</a>
+      <a href="/admin/comments" {% if request.url.path.startswith('/admin/comments') %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">✎</span>Yorumlar</a>
       <a href="/admin/categories" {% if request.url.path.startswith('/admin/categories') %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">▦</span>Kategoriler</a>
       <a href="/admin/coupons" {% if request.url.path.startswith('/admin/coupons') %}aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">％</span>Kuponlar</a>
     </nav>

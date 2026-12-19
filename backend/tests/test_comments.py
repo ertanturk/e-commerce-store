@@ -8,7 +8,7 @@ from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table, Text
+from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table, Text, text
 from sqlalchemy.exc import IntegrityError
 
 from src.api.dependencies import get_reviews_service
@@ -21,6 +21,7 @@ from src.schemas.comment import (
     CommentDetailResponse,
     CommentListQuery,
     CommentListResponse,
+    CommentResponse,
     CreateCommentRequest,
     UpdateCommentRequest,
 )
@@ -780,7 +781,12 @@ async def test_sqlite_comment_repository_persists_update_and_delete(
         Column("rating", Integer, nullable=False),
         Column("text", Text),
         Column("status", String(15), nullable=False),
-        Column("created_at", DateTime, nullable=False),
+        Column(
+            "created_at",
+            DateTime,
+            nullable=False,
+            server_default=text("CURRENT_TIMESTAMP"),
+        ),
         Column("updated_at", DateTime),
         schema="Catalog",
     )
@@ -795,9 +801,10 @@ async def test_sqlite_comment_repository_persists_update_and_delete(
             rating=5,
             text="First version",
             status="Pending",
-            created_at=datetime.now(UTC).replace(tzinfo=None),
         )
         await comment_repository.create_comment(session, record)
+        assert record.created_at is not None
+        assert CommentResponse.model_validate(record).created_at == record.created_at
         await session.commit()
         comment_id = record.comment_id
 

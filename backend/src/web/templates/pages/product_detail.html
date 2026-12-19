@@ -51,4 +51,68 @@
 {% if email_url or whatsapp_url %}<div class="enquiry-box"><h2>Bir şey danışmak ister misiniz?</h2><p>Mesaj taslağı ürün adını ve bağlantısını içerir. Siz inceleyip gönderirsiniz; bu iletişim sipariş oluşturmaz veya stok ayırmaz.</p><div class="hero-actions">{% if email_url %}<a class="button button-outline" href="{{ email_url }}">E-posta ile sor</a>{% endif %}{% if whatsapp_url %}<a class="button button-outline" href="{{ whatsapp_url }}" target="_blank" rel="noopener noreferrer">WhatsApp ile sor</a>{% endif %}</div></div>{% else %}<p class="notice notice-info">İletişim kanalları henüz yapılandırılmamış.</p>{% endif %}
 <a class="text-link back-link" href="/creations">← Koleksiyona dön</a></div>
 </section>
+<section class="reviews-section section" id="reviews" aria-labelledby="reviews-title">
+  <div class="reviews-heading">
+    <p class="eyebrow">MÜŞTERİ DENEYİMLERİ</p>
+    <h2 id="reviews-title">Değerlendirmeler</h2>
+    {% if product.average_rating is not none and product.review_count %}<p class="rating">★ {{ "%.1f"|format(product.average_rating) }} <span>{{ product.review_count }} değerlendirme</span></p>{% else %}<p class="review-empty-summary">Bu ürün için henüz değerlendirme yok.</p>{% endif %}
+  </div>
+  {% if review_submitted %}<p class="notice notice-info" role="status">Yorumunuz alındı ve yayınlanmadan önce onay için sıraya eklendi.</p>{% endif %}
+  {% if review_error == "invalid" %}<p class="notice notice-warning" role="alert">Puanınızı, ürün seçeneğini ve yorumunuzu kontrol edip yeniden deneyin.</p>{% elif review_error == "duplicate" %}<p class="notice notice-info" role="status">Bu ürün seçeneği için daha önce yorum gönderdiniz. Yorumunuz onay sürecinde olabilir.</p>{% elif review_error == "failed" %}<p class="notice notice-warning" role="alert">Yorumunuz şu anda gönderilemedi. Lütfen daha sonra yeniden deneyin.</p>{% endif %}
+  {% if not reviews_available %}<p class="notice notice-info">Değerlendirmeler şu anda yüklenemiyor.</p>{% elif reviews %}
+    <div class="review-list">
+      {% for review in reviews %}
+      <article class="review-card">
+        <div class="review-card-heading"><strong>{{ review.author_name }}</strong><span class="review-rating" aria-label="{{ review.rating }} üzerinden 5 yıldız">{% for _ in range(review.rating) %}★{% endfor %}{% for _ in range(5 - review.rating) %}☆{% endfor %}</span></div>
+        <p class="review-meta">{% if review.variant_color %}{{ review.variant_color }}{% endif %}{% if review.variant_color and review.variant_size %} · {% endif %}{% if review.variant_size %}{{ review.variant_size }}{% endif %}{% if review.verified_purchase %}<span> · Doğrulanmış alışveriş</span>{% endif %}</p>
+        {% if review.text %}<p class="review-text">{{ review.text }}</p>{% endif %}
+      </article>
+      {% endfor %}
+    </div>
+  {% else %}<p class="review-empty">Henüz yayınlanmış yorum yok. İlk değerlendirmeyi siz yazın.</p>{% endif %}
+  <div class="review-form-panel">
+    {% if is_authenticated %}
+      <h3>Bu ürün hakkında yorum yazın</h3>
+      <p class="review-form-intro">Deneyiminizi ve ürüne verdiğiniz puanı paylaşın.</p>
+      {% if variants %}
+      <form action="/creations/{{ product.product_id }}/reviews" method="post" class="review-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        {% if variants|length == 1 %}
+          <input type="hidden" name="variant_id" value="{{ variants[0].variant_id }}" />
+          <p class="review-variant-note"><span>Ürün seçeneği</span><strong></span>{% if variants[0].color %}{{ variants[0].color }}{% endif %}{% if variants[0].color and variants[0].size %} · {% endif %}{% if variants[0].size %}{{ variants[0].size }}{% endif %}</strong></p>
+        {% else %}
+          <label for="review-variant">Ürün seçeneği</label>
+          <select id="review-variant" name="variant_id" required>
+            <option value="">Seçenek seçin</option>
+            {% for variant in variants %}<option value="{{ variant.variant_id }}">{% if variant.color %}{{ variant.color }}{% endif %}{% if variant.color and variant.size %} · {% endif %}{% if variant.size %}{{ variant.size }}{% endif %}</option>{% endfor %}
+          </select>
+        {% endif %}
+        <fieldset class="review-rating-fieldset">
+          <legend>Puanınız</legend>
+          <div class="rating-options">
+            {% for value in [1, 2, 3, 4, 5] %}
+            <label class="rating-option">
+              <input type="radio" name="rating" value="{{ value }}" required />
+              <span aria-hidden="true">★ {{ value }}</span>
+              <span class="visually-hidden">{{ value }} yıldız</span>
+            </label>
+            {% endfor %}
+          </div>
+          <small>1 en düşük, 5 en yüksek puandır.</small>
+        </fieldset>
+        <label for="review-text">Yorumunuz</label>
+        <textarea id="review-text" name="text" rows="5" maxlength="2000" required></textarea>
+        <button class="button" type="submit">Yorumu gönder</button>
+      </form>
+      <p class="review-moderation-note">Yorumunuz yayınlanmadan önce incelenir ve onaylandıktan sonra burada görünür.</p>
+      {% else %}<p class="review-empty">Bu ürün için yorum yapılabilecek bir seçenek bulunmuyor.</p>{% endif %}
+    {% else %}
+      <div class="review-signin">
+        <span class="review-signin-icon" aria-hidden="true">✎</span>
+        <div class="review-signin-copy"><h3>Yorum yazmak için giriş yapın</h3><p>Bu ürünü değerlendirmek için hesabınıza giriş yapın. Puanınızı ve yorumunuzu paylaşabilirsiniz.</p></div>
+        <a class="button" href="/web/auth/login?next_path=/creations/{{ product.product_id }}%23reviews">Giriş yap</a>
+      </div>
+    {% endif %}
+  </div>
+</section>
 {% endblock %}

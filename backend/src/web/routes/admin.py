@@ -20,6 +20,7 @@ from ...api.dependencies import (
     CatalogServiceDep,
     OrdersServiceDep,
     PromotionsServiceDep,
+    ReviewsServiceDep,
 )
 from ...schemas.catalog import (
     CategoryListQuery,
@@ -33,7 +34,8 @@ from ...schemas.catalog import (
     UpdateProductRequest,
     UpdateVariantRequest,
 )
-from ...schemas.common import DiscountType, OrderStatus
+from ...schemas.comment import CommentListQuery, UpdateCommentRequest
+from ...schemas.common import CommentStatus, DiscountType, OrderStatus
 from ...schemas.coupon import (
     CouponListItemResponse,
     CouponListQuery,
@@ -61,6 +63,8 @@ logger = logging.getLogger(__name__)
 BASE_DIR = Path(__file__).resolve().parents[1]
 STATUS_LABELS = {
     "Pending": "Beklemede",
+    "Approved": "Onaylandı",
+    "Rejected": "Reddedildi",
     "Paid": "Ödendi",
     "Preparing": "Hazırlanıyor",
     "Shipped": "Kargoya verildi",
@@ -113,6 +117,9 @@ ADMIN_ACTION_ERRORS = {
     "Order cannot be cancelled in its current status": "Bu durumdaki sipariş iptal edilemez.",
     "Invalid order status transition": "Bu sipariş için seçilen durum geçişine izin verilmiyor.",
     "Order not found": "Sipariş bulunamadı. Sayfayı yenileyip tekrar deneyin.",
+    "Review not found": "Yorum bulunamadı. Sayfayı yenileyip tekrar deneyin.",
+    "Review could not be updated": "Yorum durumu güncellenemedi.",
+    "Review update conflicts with existing data": "Yorum durumu mevcut verilerle çakıştığı için güncellenemedi.",
 }
 ADMIN_ACTION_ERROR_FALLBACKS = {
     401: "Oturumunuzun süresi dolmuş. Yeniden giriş yapıp tekrar deneyin.",
@@ -120,6 +127,7 @@ ADMIN_ACTION_ERROR_FALLBACKS = {
     404: "İstenen kayıt bulunamadı. Sayfayı yenileyip tekrar deneyin.",
     409: "Bu işlem mevcut kayıtlar veya sipariş geçmişi nedeniyle tamamlanamıyor.",
 }
+COMMENT_STATUSES: tuple[CommentStatus, ...] = ("Pending", "Approved", "Rejected")
 ORDER_STATUSES: tuple[OrderStatus, ...] = (
     "Pending",
     "Paid",
@@ -526,6 +534,69 @@ async def order_status_update(
 
     return await _run_admin_action(
         request, accounts_service, path, action, "Sipariş durumu güncellendi."
+    )
+
+
+@router.get(
+    "/comments",
+    response_class=HTMLResponse,
+    response_model=None,
+    name="admin-comments",
+)
+async def comment_list(
+    request: Request,
+    accounts_service: AccountsServiceDep,
+    reviews_service: ReviewsServiceDep,
+    page: Annotated[int, Query(ge=1, le=10_000)] = 1,
+    status: str = "Pending",
+) -> HTMLResponse | RedirectResponse:
+    token, denied = await _admin_token(request, accounts_service)
+    if denied is not None:
+        return denied
+    if token is None:
+        return _login_redirect(request)
+
+    selected_status: CommentStatus = status if status in COMMENT_STATUSES else "Pending"
+    try:
+        result = await reviews_service.list(
+            CommentListQuery(status=selected_status, page=page, limit=25),
+            raw_token=token,
+        )
+    except AppException as exc:
+        _log_admin_service_error(exc)
+        return _render(request, "admin/error.html", status_code=503)
+    return _render(
+        request,
+        "admin/comments.html",
+        comments=result.items,
+        pagination=result.pagination,
+        selected_status=selected_status,
+    )
+
+
+@router.post("/comments/{comment_id}/status", response_model=None)
+async def comment_status_update(
+    comment_id: Annotated[int, PathParameter(ge=1)],
+    request: Request,
+    accounts_service: AccountsServiceDep,
+    reviews_service: ReviewsServiceDep,
+) -> HTMLResponse | RedirectResponse:
+    async def action(token: str, form: dict[str, str]) -> object:
+        status = form.get("status", "")
+        if status not in ("Approved", "Rejected"):
+            raise ValueError("Invalid review status")
+        return await reviews_service.update(
+            token,
+            comment_id,
+            UpdateCommentRequest(status=status),
+        )
+
+    return await _run_admin_action(
+        request,
+        accounts_service,
+        "/admin/comments",
+        action,
+        "Yorum durumu güncellendi.",
     )
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -12,8 +13,18 @@ from sqlalchemy import bindparam
 from sqlalchemy.dialects import mssql
 from sqlalchemy.dialects.mssql import CHAR, VARCHAR
 
-from src.database.models.main.main_model import Comment, Coupon, Payment, ShipmentItem
+from src.database.models.main.main_model import (
+    Comment,
+    Coupon,
+    Order,
+    Payment,
+    ShipmentItem,
+)
 from src.database.repositories.connection import _set_fixed_char_input_sizes
+from src.database.repositories.main.comment_repository import (
+    list_comments,
+    update_comment,
+)
 from src.database.repositories.main.coupon_repository import update_coupon
 from src.database.repositories.main.order_repository import (
     account_has_in_flight_orders,
@@ -61,6 +72,46 @@ def test_tables_with_triggers_disable_implicit_returning() -> None:
     assert ShipmentItem.__table__.implicit_returning is False
     assert Comment.__table__.implicit_returning is False
     assert Coupon.__table__.implicit_returning is False
+    assert Order.__table__.implicit_returning is False
+
+
+@pytest.mark.asyncio
+async def test_comment_list_verified_purchase_projection_compiles_for_sql_server() -> (
+    None
+):
+    """SQL Server needs CASE around EXISTS when it appears in a SELECT list."""
+    session = AsyncMock()
+    session.scalar.return_value = 1
+    session.execute.return_value = SimpleNamespace(all=list)
+
+    await list_comments(session, status="Pending")
+
+    statement = session.execute.await_args.args[0]
+    sql = str(statement.compile(dialect=mssql.dialect())).upper()
+    assert "CASE WHEN" in sql
+    assert "EXISTS (" in sql
+    assert "SELECT EXISTS" not in sql
+
+
+@pytest.mark.asyncio
+async def test_comment_update_avoids_sql_server_output_for_triggered_table() -> None:
+    """Review updates must not emit OUTPUT against trigger-enabled Comment."""
+    session = AsyncMock()
+    updated = SimpleNamespace(comment_id=7, status="Approved")
+    session.scalar.return_value = updated
+
+    @asynccontextmanager
+    async def nested_transaction():
+        yield
+
+    session.begin_nested = Mock(return_value=nested_transaction())
+    result = await update_comment(session, 7, 12, True, {"status": "Approved"})
+
+    assert result is updated
+    statement = session.execute.await_args.args[0]
+    sql = str(statement.compile(dialect=mssql.dialect())).upper()
+    assert sql.startswith("UPDATE [CATALOG].[COMMENT]")
+    assert "OUTPUT" not in sql
 
 
 @pytest.mark.asyncio

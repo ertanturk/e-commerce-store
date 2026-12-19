@@ -15,6 +15,7 @@ from src.api.dependencies import (
     get_catalog_service,
     get_orders_service,
     get_promotions_service,
+    get_reviews_service,
 )
 from src.config.settings import get_website_settings
 from src.utils.exceptions.exceptions import ConflictException, UnauthorizedException
@@ -60,6 +61,17 @@ async def admin_client(monkeypatch):
             )
         ),
     )
+    reviews = SimpleNamespace(
+        list=AsyncMock(
+            return_value=SimpleNamespace(
+                items=[],
+                pagination=SimpleNamespace(
+                    page=1, limit=25, total_items=0, total_pages=0
+                ),
+            )
+        ),
+        update=AsyncMock(),
+    )
     now = datetime.now(UTC)
     promotions = SimpleNamespace(
         coupons_post=AsyncMock(),
@@ -95,7 +107,9 @@ async def admin_client(monkeypatch):
     test_app.dependency_overrides[get_catalog_service] = lambda: catalog
     test_app.dependency_overrides[get_orders_service] = lambda: orders
     test_app.dependency_overrides[get_promotions_service] = lambda: promotions
+    test_app.dependency_overrides[get_reviews_service] = lambda: reviews
     orders.promotions = promotions
+    orders.reviews = reviews
 
     async with AsyncClient(
         transport=ASGITransport(app=test_app), base_url="http://testserver"
@@ -145,7 +159,7 @@ async def test_admin_overview_renders_limited_record_snapshot(admin_client):
     assert response.text.index("<body>") < response.text.index('class="admin-shell"')
     assert response.text.index('class="admin-shell"') < response.text.index("</body>")
     assert 'class="admin-shell"' in response.text
-    assert 'href="/static/css/admin.css?v=6"' in response.text
+    assert 'href="/static/css/admin.css?v=7"' in response.text
     assert 'href="/admin" aria-current="page"' in response.text
     assert "Son siparişler" in response.text
     assert "ORD-17" in response.text
@@ -460,6 +474,85 @@ def set_admin_session(client, accounts):
     csrf_token = "admin-form-token"
     client.cookies.set("csrf_token", f"{csrf_token}.{_csrf_signature(csrf_token)}")
     return csrf_token
+
+
+@pytest.mark.asyncio
+async def test_comment_moderation_lists_pending_comments(admin_client):
+    client, accounts, _, orders = admin_client
+    set_admin_session(client, accounts)
+    reviews = orders.reviews
+    reviews.list.return_value = SimpleNamespace(
+        items=[
+            SimpleNamespace(
+                comment_id=28,
+                person_id=7,
+                author_name="Ada L.",
+                variant_id=14,
+                variant_color="Krem",
+                variant_size="M",
+                verified_purchase=True,
+                rating=5,
+                text="Çok güzel bir ürün.",
+                status="Pending",
+                created_at=datetime(2026, 12, 19, tzinfo=UTC),
+            )
+        ],
+        pagination=SimpleNamespace(page=1, limit=25, total_items=1, total_pages=1),
+    )
+
+    response = await client.get("/admin/comments")
+
+    assert response.status_code == 200
+    assert "Yorumlar" in response.text
+    assert "Çok güzel bir ürün." in response.text
+    assert "Onayla" in response.text
+    assert "Reddet" in response.text
+    assert 'action="/admin/comments/28/status"' in response.text
+    query = reviews.list.await_args.args[0]
+    assert query.status == "Pending"
+    assert query.limit == 25
+    assert reviews.list.await_args.kwargs["raw_token"] == "admin-token"
+
+
+@pytest.mark.asyncio
+async def test_admin_can_approve_or_reject_comment(admin_client):
+    client, accounts, _, orders = admin_client
+    csrf_token = set_admin_session(client, accounts)
+    reviews = orders.reviews
+
+    response = await client.post(
+        "/admin/comments/28/status",
+        data={"csrf_token": csrf_token, "status": "Approved"},
+        headers={"origin": "http://testserver"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert parse_qs(urlsplit(response.headers["location"]).query)["notice"] == [
+        "Yorum durumu güncellendi."
+    ]
+    reviews.update.assert_awaited_once()
+    token, comment_id, payload = reviews.update.await_args.args
+    assert token == "admin-token"
+    assert comment_id == 28
+    assert payload.status == "Approved"
+
+
+@pytest.mark.asyncio
+async def test_comment_moderation_rejects_pending_as_a_decision(admin_client):
+    client, accounts, _, orders = admin_client
+    csrf_token = set_admin_session(client, accounts)
+    reviews = orders.reviews
+
+    response = await client.post(
+        "/admin/comments/28/status",
+        data={"csrf_token": csrf_token, "status": "Pending"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert "error" in parse_qs(urlsplit(response.headers["location"]).query)
+    reviews.update.assert_not_awaited()
 
 
 @pytest.mark.asyncio

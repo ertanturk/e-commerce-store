@@ -21,6 +21,7 @@
         </div>
         <div class="product-info">
             <h3>{{ product.name }}</h3>
+            {% if product.average_rating is defined and product.average_rating is not none and product.review_count|default(0) %}<p class="product-card-rating" aria-label="5 üzerinden {{ '%.1f'|format(product.average_rating) }} puan, {{ product.review_count }} değerlendirme">★ {{ "%.1f"|format(product.average_rating) }} <span>({{ product.review_count }})</span></p>{% else %}<p class="product-card-rating is-unrated">Henüz</span> değerlendirme yok</p>{% endif %}
             <p class="price">
                 {{ product.starting_price|try_number }} ₺'den başlayan fiyatlar
             </p>

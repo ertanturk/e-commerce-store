@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 
-from sqlalchemy import delete, exists, func, select, update
+from sqlalchemy import case, delete, exists, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -52,16 +52,18 @@ async def list_comments(
     if total == 0:
         return [], 0
 
-    is_verified_purchase = (
-        exists()
-        .where(
-            Order.person_id == Comment.person_id,
-            OrderItem.order_id == Order.order_id,
-            OrderItem.variant_id == Comment.variant_id,
-            Order.status == "Delivered",
-        )
-        .label("is_verified_purchase")
-    )
+    is_verified_purchase = case(
+        (
+            exists().where(
+                Order.person_id == Comment.person_id,
+                OrderItem.order_id == Order.order_id,
+                OrderItem.variant_id == Comment.variant_id,
+                Order.status == "Delivered",
+            ),
+            1,
+        ),
+        else_=0,
+    ).label("is_verified_purchase")
 
     offset = (page - 1) * limit
     stmt = (
@@ -107,6 +109,7 @@ async def create_comment(session: AsyncSession, comment: Comment) -> Comment:
     comment.status = "Pending"
     session.add(comment)
     await session.flush()
+    await session.refresh(comment)
     return comment
 
 
@@ -138,15 +141,24 @@ async def update_comment(
     if not is_admin:
         update_data["status"] = "Pending"
     update_data["updated_at"] = func.sysutcdatetime()
-    stmt = update(Comment).where(Comment.comment_id == comment_id)
+    filters = [Comment.comment_id == comment_id]
     if not is_admin:
-        stmt = stmt.where(Comment.person_id == person_id)
-    stmt = stmt.values(**update_data).returning(Comment)
+        filters.append(Comment.person_id == person_id)
+    stmt = (
+        update(Comment)
+        .where(*filters)
+        .values(**update_data)
+        .execution_options(synchronize_session=False)
+    )
+    updated_stmt = (
+        select(Comment).where(*filters).execution_options(populate_existing=True)
+    )
     try:
         async with session.begin_nested():
-            result = await session.execute(stmt)
+            await session.execute(stmt)
+            updated = await session.scalar(updated_stmt)
             await session.flush()
-        return result.scalar_one_or_none()
+        return updated
     except IntegrityError:
         return None
 

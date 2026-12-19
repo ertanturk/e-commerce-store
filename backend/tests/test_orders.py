@@ -28,6 +28,7 @@ from src.database.repositories.main import order_repository
 from src.main import app
 from src.schemas.order import (
     CheckoutRequest,
+    OrderCreatedResponse,
     OrderListQuery,
     UpdateOrderStatusRequest,
 )
@@ -857,6 +858,8 @@ async def test_sqlite_checkout_persists_snapshots_discount_and_stock(
         result = await order_repository.checkout_order(session, 7, 3, " save ")
         assert result is not None
         order, items, usage = result
+        assert order.created_at is not None
+        assert OrderCreatedResponse.model_validate(order).created_at == order.created_at
         assert order.status == "Pending"
         assert order.subtotal == Decimal("30.00")
         assert order.total_discount == Decimal("8.40")

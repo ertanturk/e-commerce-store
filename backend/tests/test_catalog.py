@@ -23,6 +23,7 @@ from src.api.services import catalog as catalog_module
 from src.api.services.catalog import CatalogService
 from src.database.models.main.main_model import (
     Category,
+    Comment,
     Product,
     ProductImage,
     ProductVariant,
@@ -593,6 +594,8 @@ async def test_products_get_forwards_filters_and_creates_search_telemetry(
         Decimal("99.00"),
         Decimal("120.00"),
         "https://img.test/p.jpg",
+        4.5,
+        3,
     )
     listing = AsyncMock(return_value=([row], 21))
     telemetry = AsyncMock()
@@ -623,6 +626,8 @@ async def test_products_get_forwards_filters_and_creates_search_telemetry(
     }
     assert response.items[0].starting_price == Decimal("99.00")
     assert response.items[0].primary_image_url == "https://img.test/p.jpg"
+    assert response.items[0].average_rating == 4.5
+    assert response.items[0].review_count == 3
     assert response.pagination.total_pages == 3
     assert telemetry.await_args.args[:3] == (SESSION_TOKEN, "search", "/products")
     assert telemetry.await_args.kwargs["search_query"] == "coat"
@@ -1069,6 +1074,12 @@ async def test_product_listing_includes_nested_category_products(
     async with sqlite_engine.begin() as connection:
         for table in tables:
             await connection.run_sync(table.create)
+        await connection.exec_driver_sql(
+            "CREATE TABLE Comment (comment_id INTEGER PRIMARY KEY, "
+            "person_id INTEGER NOT NULL, variant_id INTEGER NOT NULL, "
+            "rating INTEGER NOT NULL, text TEXT, status VARCHAR(15) NOT NULL, "
+            "created_at DATETIME NOT NULL, updated_at DATETIME)"
+        )
 
     categories = [
         category_record(1, "Parent"),
@@ -1109,10 +1120,34 @@ async def test_product_listing_includes_nested_category_products(
 
     async with sqlite_session_factory() as session:
         session.add_all([*categories, *products, *variants])
+        await session.flush()
+        await session.execute(
+            Comment.__table__.insert(),
+            [
+                {
+                    "comment_id": comment_id,
+                    "person_id": 1,
+                    "variant_id": variant_id,
+                    "rating": rating,
+                    "text": "Review",
+                    "status": status,
+                    "created_at": NOW,
+                    "updated_at": None,
+                }
+                for comment_id, variant_id, rating, status in (
+                    (1, 1, 5, "Approved"),
+                    (2, 1, 4, "Approved"),
+                    (3, 1, 1, "Pending"),
+                    (4, 2, 3, "Approved"),
+                )
+            ],
+        )
         await session.commit()
         items, total = await product_repository.list_products(session, category_id=1)
 
     assert {item[0].product_id for item in items} == {1, 2, 3}
+    ratings = {item[0].product_id: item[4:] for item in items}
+    assert ratings == {1: (4.5, 2), 2: (3.0, 1), 3: (None, 0)}
     assert total == 3
 
 

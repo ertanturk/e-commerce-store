@@ -77,6 +77,8 @@ class ProductListItemResponse(ORMModel):
     starting_price: Money
     base_price: Money
     primary_image_url: str | None
+    average_rating: float | None
+    review_count: int
     created_at: UTCDatetime
 
 

@@ -29,8 +29,8 @@ async def list_products(
     sort: Literal["newest", "price_asc", "price_desc"] = "newest",
     page: int = 1,
     limit: int = 20,
-) -> tuple[list[tuple[Product, Decimal, Decimal, str | None]], int]:
-    """List active products with price and primary-image projections.
+) -> tuple[list[tuple[Product, Decimal, Decimal, str | None, float | None, int]], int]:
+    """List active products with price, image, and approved-review projections.
 
     Args:
         session: Database session to query.
@@ -44,8 +44,8 @@ async def list_products(
         limit: Maximum results per page.
 
     Returns:
-        A tuple of product, starting price, base price, and image URL rows,
-        followed by the total number of matching products.
+        A tuple of product, starting price, base price, image URL, average
+        approved rating, and approved review count rows, followed by the total.
     """
     effective_price = func.coalesce(
         ProductVariant.discount_price, ProductVariant.base_price
@@ -99,6 +99,17 @@ async def list_products(
     count_stmt = select(func.count()).select_from(Product).where(*count_conditions)
     total = await session.scalar(count_stmt) or 0
 
+    review_rows = (
+        select(
+            ProductVariant.product_id.label("product_id"),
+            func.avg(Comment.rating).label("average_rating"),
+            func.count(Comment.comment_id).label("review_count"),
+        )
+        .join(Comment, Comment.variant_id == ProductVariant.variant_id)
+        .where(Comment.status == "Approved")
+        .group_by(ProductVariant.product_id)
+        .subquery()
+    )
     image_url = (
         select(ProductImage.image_url)
         .where(
@@ -127,8 +138,11 @@ async def list_products(
             price_rows.c.starting_price,
             base_price,
             image_url,
+            review_rows.c.average_rating,
+            func.coalesce(review_rows.c.review_count, 0),
         )
         .join(price_rows, price_rows.c.product_id == Product.product_id)
+        .outerjoin(review_rows, review_rows.c.product_id == Product.product_id)
         .where(*conditions)
     )
     if sort == "price_asc":
@@ -143,7 +157,17 @@ async def list_products(
         stmt = stmt.order_by(Product.created_at.desc(), Product.product_id.desc())
     stmt = stmt.offset(max(page - 1, 0) * limit).limit(limit)
     rows = (await session.execute(stmt)).all()
-    return [(row[0], row[1], row[2], row[3]) for row in rows], total
+    return [
+        (
+            row[0],
+            row[1],
+            row[2],
+            row[3],
+            float(row[4]) if row[4] is not None else None,
+            int(row[5] or 0),
+        )
+        for row in rows
+    ], total
 
 
 async def get_product_details(

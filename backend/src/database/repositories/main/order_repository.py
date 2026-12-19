@@ -282,6 +282,7 @@ async def checkout_order(
 
     session.add(order)
     await session.flush()
+    await session.refresh(order)
     order_items: list[OrderItem] = []
     for index, (cart_item, variant, product, base_price, unit_price) in enumerate(
         priced_items

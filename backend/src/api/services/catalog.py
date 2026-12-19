@@ -321,9 +321,18 @@ class CatalogService:
                         "starting_price": starting_price,
                         "base_price": base_price,
                         "primary_image_url": image_url,
+                        "average_rating": average_rating,
+                        "review_count": review_count,
                     }
                 )
-                for product, starting_price, base_price, image_url in rows
+                for (
+                    product,
+                    starting_price,
+                    base_price,
+                    image_url,
+                    average_rating,
+                    review_count,
+                ) in rows
             ]
             response = ProductListResponse(
                 items=items,

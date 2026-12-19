@@ -1,0 +1,175 @@
+{% extends "admin/base.html" %} {% block title %}Yorumlar{% endblock %} {% block
+section_label %}Yorumlar{% endblock %} {% block content %}
+<header class="page-heading">
+    <div>
+        <p class="eyebrow">MÜŞTERİ GERİ BİLDİRİMİ</p>
+        <h1>Yorumlar</h1>
+        <p class="muted">
+            Müşteri yorumlarını inceleyip yayınlanmasına karar verin.
+        </p>
+    </div>
+    <span class="page-count">{{ pagination.total_items }} yorum</span>
+</header>
+<section class="panel table-panel">
+    <div class="panel-heading">
+        <div>
+            <h2>Yorum moderasyonu</h2>
+            <p class="chart-subtitle">
+                Onaylanan yorumlar mağaza ürün sayfalarında gösterilir.
+            </p>
+        </div>
+        <form method="get" action="/admin/comments" class="filter-inline">
+            <label class="sr-only" for="comment-status"
+                >Yorum durumuna göre filtrele</label
+            >
+            <select id="comment-status" name="status">
+                {% if selected_status == "Pending" %}
+                <option value="Pending" selected>Onay bekleyen</option>
+                {% else %}
+                <option value="Pending">Onay bekleyen</option>
+                {% endif %} {% if selected_status == "Approved" %}
+                <option value="Approved" selected>Onaylanan</option>
+                {% else %}
+                <option value="Approved">Onaylanan</option>
+                {% endif %} {% if selected_status == "Rejected" %}
+                <option value="Rejected" selected>Reddedilen</option>
+                {% else %}
+                <option value="Rejected">Reddedilen</option>
+                {% endif %}
+            </select>
+            <button class="button button-small" type="submit">Filtrele</button>
+        </form>
+    </div>
+    {% if comments %}
+    <div class="table-wrap">
+        <table class="comments-table">
+            <thead>
+                <tr>
+                    <th>Yorum</th>
+                    <th>Müşteri</th>
+                    <th>Ürün seçeneği</th>
+                    <th>Puan</th>
+                    <th>Durum</th>
+                    <th>Tarih</th>
+                    <th>İşlem</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for comment in comments %}
+                <tr>
+                    <td class="comment-copy">
+                        {{ comment.text or "Yorum metni yok." }}
+                    </td>
+                    <td>
+                        {{ comment.author_name }}<small class="comment-person"
+                            >Müşteri #{{ comment.person_id }}</small
+                        >
+                    </td>
+                    <td>
+                        Varyant #{{ comment.variant_id }} {% if
+                        comment.variant_color or comment.variant_size %}
+                        <small class="comment-person"
+                            >{% if comment.variant_color %}{{
+                            comment.variant_color }}{% endif %}{% if
+                            comment.variant_color and comment.variant_size %} ·
+                            {% endif %}{% if comment.variant_size %}{{
+                            comment.variant_size }}{% endif %}</small
+                        >
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span
+                            class="comment-stars"
+                            aria-label="5 üzerinden {{ comment.rating }} yıldız"
+                            >{% for _ in range(comment.rating) %}★{% endfor %}{%
+                            for _ in range(5 - comment.rating) %}☆{% endfor
+                            %}</span
+                        >
+                    </td>
+                    <td>
+                        <span
+                            class="status-badge status-{{ comment.status|lower }}"
+                            >{{ status_labels.get(comment.status,
+                            comment.status) }}</span
+                        >
+                        {% if comment.verified_purchase %}<small
+                            class="comment-person"
+                            >Doğrulanmış alışveriş</small
+                        >{% endif %}
+                    </td>
+                    <td>
+                        <time datetime="{{ comment.created_at }}"
+                            >{{ comment.created_at }}</time
+                        >
+                    </td>
+                    <td>
+                        {% if comment.status == "Pending" %}
+                        <div class="comment-actions">
+                            <form
+                                method="post"
+                                action="/admin/comments/{{ comment.comment_id }}/status"
+                            >
+                                <input
+                                    type="hidden"
+                                    name="csrf_token"
+                                    value="{{ csrf_token }}"
+                                />
+                                <button
+                                    class="button button-small"
+                                    type="submit"
+                                    name="status"
+                                    value="Approved"
+                                >
+                                    Onayla
+                                </button>
+                            </form>
+                            <form
+                                method="post"
+                                action="/admin/comments/{{ comment.comment_id }}/status"
+                            >
+                                <input
+                                    type="hidden"
+                                    name="csrf_token"
+                                    value="{{ csrf_token }}"
+                                />
+                                <button
+                                    class="button button-small button-danger"
+                                    type="submit"
+                                    name="status"
+                                    value="Rejected"
+                                >
+                                    Reddet
+                                </button>
+                            </form>
+                        </div>
+                        {% else %}<span class="comment-person">İşlem yok</span
+                        >{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        {% if selected_status == "Pending" %}Onay bekleyen yorum bulunmuyor.{%
+        elif selected_status == "Approved" %}Onaylanmış yorum bulunmuyor.{% else
+        %}Reddedilmiş yorum bulunmuyor.{% endif %}
+    </div>
+    {% endif %}
+    <nav class="pagination" aria-label="Yorum sayfaları">
+        {% if pagination.page > 1 %}<a
+            href="?page={{ pagination.page - 1 }}&amp;status={{ selected_status|urlencode }}"
+            >Önceki</a
+        >{% endif %}
+        <span
+            >Sayfa {{ pagination.page }} / {{ pagination.total_pages or 1 }} ·
+            {{ pagination.total_items }} sonuç</span
+        >
+        {% if pagination.page < pagination.total_pages %}<a
+            href="?page={{ pagination.page + 1 }}&amp;status={{ selected_status|urlencode }}"
+            >Sonraki</a
+        >{% endif %}
+    </nav>
+</section>
+{% endblock %}

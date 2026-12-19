@@ -860,6 +860,32 @@ dd {
     font-size: 10px;
     font-weight: 500;
 }
+.comments-table {
+    min-width: 940px;
+}
+.comment-copy {
+    max-width: 380px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.comment-person {
+    margin-top: 4px;
+    display: block;
+    color: var(--admin-muted);
+    font-size: 10px;
+}
+.comment-stars {
+    color: #9b7042;
+    white-space: nowrap;
+}
+.comment-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.comment-actions form {
+    margin: 0;
+}
 .status-badge {
     display: inline-flex;
     align-items: center;
@@ -873,6 +899,7 @@ dd {
     white-space: nowrap;
 }
 .status-inactive,
+.status-rejected,
 .status-cancelled,
 .status-refunded,
 .status-returned {

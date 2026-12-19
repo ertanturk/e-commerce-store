@@ -7,7 +7,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import ValidationError
 
-from ...api.dependencies import ShoppingServiceDep
+from ...api.dependencies import CatalogServiceDep, ReviewsServiceDep, ShoppingServiceDep
+from ...schemas.comment import CreateCommentRequest
 from ...schemas.shopping import (
     AddCartItemRequest,
     AddWishlistItemRequest,
@@ -259,6 +260,95 @@ async def cart_item_add(
             status_code=503,
         )
     return RedirectResponse("/cart?added=1", status_code=303)
+
+
+@router.post(
+    "/creations/{product_id}/reviews",
+    response_class=HTMLResponse,
+    response_model=None,
+    name="website-review-create",
+)
+async def product_review_create(
+    product_id: int,
+    request: Request,
+    catalog_service: CatalogServiceDep,
+    reviews_service: ReviewsServiceDep,
+) -> HTMLResponse | RedirectResponse:
+    """Accept a same-origin customer review for a variant of this product."""
+    return_path = f"/creations/{product_id}#reviews"
+    token = request.cookies.get(_cookie_name(ACCESS_COOKIE))
+    if not token:
+        return _login_redirect(return_path)
+
+    form = await _form_values(request)
+    if not _origin_is_same_site(request) or not _csrf_is_valid(
+        request.cookies.get(_cookie_name("csrf_token")), _csrf_token(request, form)
+    ):
+        return HTMLResponse(
+            "İstek doğrulanamadı. Sayfayı yenileyip yeniden deneyin.",
+            status_code=403,
+        )
+
+    try:
+        detail = await catalog_service.products_detail_get(product_id)
+    except AppException as exc:
+        logger.info("Product review submitted for unavailable product")
+        error = "failed" if exc.status_code >= 500 else "invalid"
+        return RedirectResponse(
+            f"/creations/{product_id}?review_error={error}#reviews", status_code=303
+        )
+    except Exception:
+        logger.exception("Unable to verify product for review submission")
+        return RedirectResponse(
+            f"/creations/{product_id}?review_error=failed#reviews", status_code=303
+        )
+
+    try:
+        variant_id = int(form.get("variant_id", ""))
+        rating = int(form.get("rating", ""))
+        text = form.get("text", "").strip()
+        if len(text) > 2000 or not text:
+            raise ValueError(
+                "Review text is required and must be at most 2000 characters"
+            )
+        if not any(variant.variant_id == variant_id for variant in detail.variants):
+            raise ValueError("Review variant does not belong to this product")
+        payload = CreateCommentRequest(
+            variant_id=variant_id,
+            rating=rating,
+            text=text,
+        )
+    except ValueError, ValidationError:
+        return RedirectResponse(
+            f"/creations/{product_id}?review_error=invalid#reviews", status_code=303
+        )
+
+    try:
+        await reviews_service.create(token, payload)
+    except UnauthorizedException:
+        return _login_redirect(return_path)
+    except AppException as exc:
+        if exc.status_code >= 500:
+            logger.exception("Review service returned a server error")
+        error = (
+            "duplicate"
+            if exc.status_code == 409
+            else "failed"
+            if exc.status_code >= 500
+            else "invalid"
+        )
+        return RedirectResponse(
+            f"/creations/{product_id}?review_error={error}#reviews", status_code=303
+        )
+    except Exception:
+        logger.exception("Unable to submit website review")
+        return RedirectResponse(
+            f"/creations/{product_id}?review_error=failed#reviews", status_code=303
+        )
+
+    return RedirectResponse(
+        f"/creations/{product_id}?review_submitted=1#reviews", status_code=303
+    )
 
 
 @router.post(

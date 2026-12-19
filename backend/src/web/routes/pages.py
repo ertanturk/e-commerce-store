@@ -12,9 +12,10 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BeforeValidator
 
-from ...api.dependencies import CatalogServiceDep
+from ...api.dependencies import CatalogServiceDep, ReviewsServiceDep
 from ...config.settings import WebsiteSettings, get_website_settings
 from ...schemas.catalog import CategoryListQuery, ProductListQuery
+from ...schemas.comment import CommentListQuery
 from ...utils.exceptions.exceptions import NotFoundException
 
 router = APIRouter()
@@ -262,7 +263,12 @@ async def creations(
     "/creations/{product_id}", response_class=HTMLResponse, name="product-detail"
 )
 async def product_detail(
-    product_id: int, request: Request, catalog_service: CatalogServiceDep
+    product_id: int,
+    request: Request,
+    catalog_service: CatalogServiceDep,
+    reviews_service: ReviewsServiceDep,
+    review_submitted: bool = False,
+    review_error: Literal["invalid", "duplicate", "failed"] | None = None,
 ) -> HTMLResponse:
     """Render a product using the API's numeric product identifier."""
     try:
@@ -284,6 +290,19 @@ async def product_detail(
         )
 
     product = detail.product
+    try:
+        review_result = await reviews_service.list(
+            CommentListQuery(product_id=product_id, limit=20)
+        )
+        reviews = [
+            review for review in review_result.items if review.status == "Approved"
+        ]
+        reviews_available = True
+    except Exception:
+        logger.exception("Unable to load product reviews")
+        reviews = []
+        reviews_available = False
+
     images = sorted(
         detail.images, key=lambda image: (not image.is_primary, image.display_order)
     )
@@ -318,6 +337,10 @@ async def product_detail(
         price=price,
         email_url=email_url,
         whatsapp_url=whatsapp_url,
+        reviews=reviews,
+        reviews_available=reviews_available,
+        review_submitted=review_submitted,
+        review_error=review_error,
     )
 
 

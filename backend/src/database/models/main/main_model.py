@@ -632,7 +632,7 @@ class Order(Base):
             text("created_at DESC"),
         ),
         Index("IX_Order_Status_CreatedAt", "status", "created_at"),
-        {"schema": "Sales"},
+        {"schema": "Sales", "implicit_returning": False},
     )
 
 
