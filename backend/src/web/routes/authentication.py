@@ -19,7 +19,7 @@ from ...config.settings import get_token_settings, get_website_settings
 from ...schemas.account import ConfirmVerificationRequest
 from ...schemas.auth import LoginRequest, RegisterRequest
 from ...utils.exceptions.exceptions import AppException, UnauthorizedException
-from .pages import _render
+from .pages import EMPTY_FORM_VALUE, _render
 
 router = APIRouter(prefix="/web/auth", tags=["Website authentication"])
 logger = logging.getLogger(__name__)
@@ -161,6 +161,7 @@ async def login_page(
     next_path: str = Query(default="/"),
     legacy_next: str | None = Query(default=None, alias="next"),
     verified: bool = False,
+    suspended: bool = False,
 ) -> HTMLResponse:
     token, cookie_value = _new_csrf_pair()
     response = _render(
@@ -173,6 +174,7 @@ async def login_page(
             legacy_next if legacy_next is not None else next_path
         ),
         verified=verified,
+        suspended=suspended,
     )
     response.set_cookie(
         key=_cookie_name(CSRF_COOKIE),
@@ -207,7 +209,7 @@ async def login_submit(
             request,
             "pages/login.html",
             status_code=403,
-            csrf_token="",
+            csrf_token=EMPTY_FORM_VALUE,
             username=username,
             next_path=_safe_return_path(next_path),
             error="İstek doğrulanamadı. Sayfayı yenileyip yeniden deneyin.",
@@ -280,7 +282,7 @@ async def logout_submit(
             request,
             "pages/login.html",
             status_code=403,
-            csrf_token="",
+            csrf_token=EMPTY_FORM_VALUE,
             username="",
             next_path="/",
             error="İstek doğrulanamadı. Sayfayı yenileyip yeniden deneyin.",
@@ -443,7 +445,7 @@ async def register_submit(
             request,
             "pages/register.html",
             status_code=403,
-            csrf_token="",
+            csrf_token=EMPTY_FORM_VALUE,
             values=values,
             error="İstek doğrulanamadı. Sayfayı yenileyip yeniden deneyin.",
         )
@@ -547,7 +549,7 @@ async def verify_submit(
             request,
             "pages/verify.html",
             status_code=403,
-            csrf_token="",
+            csrf_token=EMPTY_FORM_VALUE,
             remaining=[channel] if channel in {"Email", "Phone"} else [],
             error="İstek doğrulanamadı. Sayfayı yenileyip yeniden deneyin.",
             complete=False,

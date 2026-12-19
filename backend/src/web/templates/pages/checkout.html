@@ -50,13 +50,15 @@
                 </fieldset>
                 <a class="text-link small-link" href="/account/addresses">Adreslerimi düzenle</a>
                 {% else %}
-                <p class="notice notice-warning">Ödeme için kayıtlı bir teslimat adresi gerekli.</p>
-                <a class="button button-outline" href="/account/addresses">Teslimat adresi ekle</a>
+                <div class="checkout-address-empty" role="status">
+                    <p>Ödeme için kayıtlı bir teslimat adresi gerekli.</p>
+                    <a class="button button-outline" href="/account/addresses">Teslimat adresi ekle</a>
+                </div>
                 {% endif %}
                 {% if billing_profile_error %}
-                <p class="notice notice-warning" role="status">
-                    Fatura profiliniz şu anda yüklenemedi. Bireysel alışverişe devam edebilirsiniz; şirket faturası için lütfen tekrar deneyin.
-                    <a href="/account/billing">Fatura bilgilerine git</a>
+                <p class="checkout-billing-note checkout-billing-note-warning" role="status">
+                    <span aria-hidden="true">!</span>
+                    <span>Fatura profiliniz yüklenemedi. Bireysel alışverişe devam edebilirsiniz; şirket faturası için <a href="/account/billing">fatura bilgilerinizi yeniden kontrol edin</a>.</span>
                 </p>
                 {% elif billing_profile %}
                 <div class="checkout-billing-option">
@@ -75,9 +77,9 @@
                     </label>
                 </div>
                 {% else %}
-                <p class="notice notice-info" role="note">
-                    Standart bireysel alışverişte ayrı bir fatura profili gerekmez. Şirket faturası için
-                    <a href="/account/billing">fatura profili oluşturun</a>.
+                <p class="checkout-billing-note" role="note">
+                    <span aria-hidden="true">i</span>
+                    <span>Bireysel alışverişte fatura profili gerekmez. Şirket faturası için <a href="/account/billing">fatura profili oluşturun</a>.</span>
                 </p>
                 {% endif %}
             </section>

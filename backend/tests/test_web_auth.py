@@ -50,6 +50,16 @@ def _csrf_cookie_from_headers(headers: list[str], name: str) -> str:
 
 
 @pytest.mark.asyncio
+async def test_login_confirms_account_suspension_and_reactivation_behavior(client):
+    response = await client.get("/web/auth/login?suspended=1")
+
+    assert response.status_code == 200
+    rendered = " ".join(response.text.split())
+    assert "Hesabınız geçici olarak askıya alındı" in rendered
+    assert "Yeniden giriş yaptığınızda hesabınız tekrar etkinleşir" in rendered
+
+
+@pytest.mark.asyncio
 async def test_website_login_sets_http_only_cookie_without_exposing_token(
     client, authentication_service, monkeypatch
 ):

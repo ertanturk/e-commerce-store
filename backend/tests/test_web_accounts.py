@@ -33,6 +33,7 @@ async def account_client():
         me_get=AsyncMock(),
         me_patch=AsyncMock(),
         me_delete=AsyncMock(),
+        me_deactivate=AsyncMock(),
         me_addresses_get=AsyncMock(),
         me_addresses_post=AsyncMock(),
         me_addresses_patch=AsyncMock(),
@@ -447,6 +448,53 @@ async def test_order_history_is_paginated_and_uses_orders_service(account_client
     query = orders.list.await_args.args[1]
     assert query.page == 2
     assert query.limit == 10
+
+
+@pytest.mark.asyncio
+async def test_account_status_page_offers_temporary_and_permanent_actions(
+    account_client,
+):
+    client, _, _ = account_client
+    _login(client)
+
+    response = await client.get("/account/close")
+
+    assert response.status_code == 200
+    assert "Hesap durumu" in response.text
+    assert "Hesabınızı askıya alın" in response.text
+    assert "Hesabınızdan çıkış yapılır" in response.text
+    assert 'action="/account/suspend"' in response.text
+    assert "Hesabınızı kalıcı olarak kapatın" in response.text
+    assert 'action="/account/close"' in response.text
+
+
+@pytest.mark.asyncio
+async def test_account_suspension_requires_confirmation_and_csrf(account_client):
+    client, accounts, _ = account_client
+    csrf = _login(client)
+    response = await client.post(
+        "/account/suspend",
+        data={"csrf_token": csrf, "confirmation": "no"},
+        headers={"Origin": "http://testserver"},
+    )
+    assert response.status_code == 422
+    assert 'value="no"' in response.text
+    accounts.me_deactivate.assert_not_awaited()
+
+    accounts.me_deactivate.return_value = SimpleNamespace(
+        message="Account suspended successfully"
+    )
+    response = await client.post(
+        "/account/suspend",
+        data={"csrf_token": csrf, "confirmation": "ASKIYA AL"},
+        headers={"Origin": "http://testserver"},
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/web/auth/login?suspended=1"
+    assert any(
+        "Max-Age=0" in value for value in response.headers.get_list("set-cookie")
+    )
+    accounts.me_deactivate.assert_awaited_once_with("server-only-token")
 
 
 @pytest.mark.asyncio

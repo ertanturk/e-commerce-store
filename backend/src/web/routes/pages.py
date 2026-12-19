@@ -19,6 +19,7 @@ from ...utils.exceptions.exceptions import NotFoundException
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+EMPTY_FORM_VALUE = ""
 BASE_DIR = Path(__file__).resolve().parents[1]
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
@@ -69,7 +70,7 @@ def _store_context(request: Request) -> dict[str, object]:
     csrf_cookie = request.cookies.get(f"{cookie_prefix}csrf_token", "")
     csrf_token, separator, signature = csrf_cookie.partition(".")
     if not separator or not signature:
-        csrf_token = ""
+        csrf_token = EMPTY_FORM_VALUE
     return {
         "brand_name": brand_name or "Handmade Creations",
         "is_authenticated": bool(access_token),

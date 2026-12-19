@@ -148,6 +148,29 @@ async def me_delete(
 
 
 @router.post(
+    "/me/deactivate",
+    response_model=MessageResponse,
+    status_code=HTTP_200_OK,
+    summary="Temporarily suspend the current user's account",
+    responses={
+        HTTP_401_UNAUTHORIZED: {
+            "model": ErrorResponse,
+            "description": "Unauthorized",
+        },
+        HTTP_404_NOT_FOUND: {
+            "model": ErrorResponse,
+            "description": "Account not found",
+        },
+    },
+)
+async def me_deactivate(
+    credentials: Credentials,
+    service: AccountsServiceDep,
+) -> MessageResponse:
+    return await service.me_deactivate(_require_bearer_token(credentials))
+
+
+@router.post(
     "/me/phones",
     response_model=PhoneResponse,
     status_code=HTTP_201_CREATED,

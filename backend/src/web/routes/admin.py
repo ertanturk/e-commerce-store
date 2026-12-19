@@ -294,7 +294,8 @@ async def _run_admin_action(
     token, denied = await _admin_token(request, accounts_service)
     if denied is not None:
         return denied
-    assert token is not None
+    if token is None:
+        return _login_redirect(request)
     form = await _form_values(request)
     cookie = request.cookies.get(_cookie_name(CSRF_COOKIE))
     submitted = request.headers.get("x-csrf-token") or form.get("csrf_token", "")
@@ -349,7 +350,8 @@ async def overview(
     token, denied = await _admin_token(request, accounts_service)
     if denied is not None:
         return denied
-    assert token is not None
+    if token is None:
+        return _login_redirect(request)
     try:
         orders = await orders_service.list(token, OrderListQuery(page=1, limit=5))
         sales = await orders_service.admin_sales_summary(token)
@@ -403,7 +405,8 @@ async def order_list(
     token, denied = await _admin_token(request, accounts_service)
     if denied is not None:
         return denied
-    assert token is not None
+    if token is None:
+        return _login_redirect(request)
     status_filter = status if status in ORDER_STATUSES else None
     try:
         result = await orders_service.list(
@@ -436,7 +439,8 @@ async def order_detail(
     token, denied = await _admin_token(request, accounts_service)
     if denied is not None:
         return denied
-    assert token is not None
+    if token is None:
+        return _login_redirect(request)
     try:
         result = await orders_service.get(token, order_id)
     except NotFoundException:
@@ -499,7 +503,8 @@ async def product_list(
     token, denied = await _admin_token(request, accounts_service)
     if denied is not None:
         return denied
-    assert token is not None
+    if token is None:
+        return _login_redirect(request)
     try:
         result = await catalog_service.products_get(
             ProductListQuery(
@@ -542,7 +547,8 @@ async def product_detail(
     token, denied = await _admin_token(request, accounts_service)
     if denied is not None:
         return denied
-    assert token is not None
+    if token is None:
+        return _login_redirect(request)
     try:
         result = await catalog_service.products_detail_get(product_id, raw_token=token)
         categories = await catalog_service.categories_get(
@@ -575,7 +581,8 @@ async def category_list(
     token, denied = await _admin_token(request, accounts_service)
     if denied is not None:
         return denied
-    assert token is not None
+    if token is None:
+        return _login_redirect(request)
     try:
         result = await catalog_service.categories_get(
             CategoryListQuery(include_inactive=True), raw_token=token
@@ -872,7 +879,8 @@ async def coupon_list(
     token, denied = await _admin_token(request, accounts_service)
     if denied is not None:
         return denied
-    assert token is not None
+    if token is None:
+        return _login_redirect(request)
     active_filter = {"true": True, "false": False}.get((is_active or "").casefold())
     try:
         result = await promotions_service.coupons_get(

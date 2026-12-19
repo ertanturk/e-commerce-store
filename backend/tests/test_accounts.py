@@ -199,6 +199,14 @@ async def accounts_http_client(client):
         ),
         (
             "POST",
+            "/api/v1/accounts/me/deactivate",
+            None,
+            200,
+            "me_deactivate",
+            {"message": "Account suspended successfully"},
+        ),
+        (
+            "POST",
             "/api/v1/accounts/me/phones",
             {"calling_code": "90", "phone_number": "5551234567", "is_primary": True},
             201,
@@ -777,6 +785,22 @@ async def test_me_delete_closes_account_when_no_orders_are_in_flight(
     response = await service.me_delete(TOKEN)
 
     assert response.message == "Account closed successfully"
+    service.main_database.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_me_deactivate_marks_account_inactive_and_commits(
+    service: AccountsService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _authenticate(monkeypatch, _person())
+    _mock_transaction(monkeypatch, service)
+    update_status = AsyncMock(return_value=_person(status="Inactive"))
+    monkeypatch.setattr(accounts_module, "update_person_status", update_status)
+
+    response = await service.me_deactivate(TOKEN)
+
+    assert response.message == "Account suspended successfully"
+    update_status.assert_awaited_once_with(service.main_database, 17, "Inactive")
     service.main_database.commit.assert_awaited_once()
 
 

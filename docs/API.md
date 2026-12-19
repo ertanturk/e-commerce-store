@@ -3,7 +3,7 @@
 ## Table of Contents
 
 1. [General Conventions](#1-general-conventions)
-2. [Authentication (`/register`, `/login`, `/logout`)](#2-authentication-register-login-logout)
+2. [Authentication (`/auth`)](#2-authentication-auth)
 3. [Accounts & Identity (`/accounts`)](#3-accounts--identity-accounts)
 4. [Catalog (`/categories`, `/products`)](#4-catalog-categories-products)
 5. [Shopping (`/cart`, `/wishlist`)](#5-shopping-cart--wishlist)
@@ -25,14 +25,14 @@
 - **Timestamps:** All date-time fields are returned in ISO-8601 UTC format (`YYYY-MM-DDTHH:MM:SSZ`).
 - **Pagination:** List endpoints accept `?page=1&limit=20` (`page >= 1`, `1 <= limit <= 100`) and return a `pagination` metadata object (`page`, `limit`, `total_items`, `total_pages`).
 - **Security:** `Person.password_hash`, `Token.token_hash`, and `Verification.code_hash` are never returned in any response. `eArchive.tc_no` is decrypted transparently via SQL Server Always Encrypted (AES-256) only for the owning user.
-- **Session Header (`X-Session-Token`):** When a visitor enters the site, the frontend initializes a session via `POST /telemetry/sessions` and attaches `X-Session-Token: <session_token>` on subsequent telemetry calls (as well as `/login` and `/register` for session stitching and `/logout` to end the active session).
+- **Session Header (`X-Session-Token`):** When a visitor enters the site, the frontend initializes a session via `POST /telemetry/sessions` and attaches `X-Session-Token: <session_token>` on subsequent telemetry calls (as well as `/auth/login` and `/auth/register` for session stitching and `/auth/logout` to end the active session).
 - **Optional Auth:** Ingestion endpoints (`POST /telemetry/sessions`, `POST /telemetry/events`) accept requests both with `Authorization: Bearer <access_token>` (resolving person_id from Token) and without a token (recording `person_id = null`). Successful register, login, and logout calls record their matching auth event when an active `X-Session-Token` is supplied; logout also ends that session.
 
 ---
 
-## 2. Authentication (`/register`, `/login`, `/logout`)
+## 2. Authentication (`/auth`)
 
-### `POST /register`
+### `POST /auth/register`
 
 - **Auth:** Public (No token required)
 - **Request Payload (`application/json`):**
@@ -90,7 +90,7 @@
 
 ---
 
-### `POST /login`
+### `POST /auth/login`
 
 - **Auth:** Public (No token required)
 - **Request Payload (`application/json`):**
@@ -133,7 +133,7 @@
 
 ---
 
-### `POST /logout`
+### `POST /auth/logout`
 
 - **Auth:** Bearer Token (`Customer`, `Admin`)
 - **Request Payload:** None (uses bearer token from `Authorization` header)
@@ -268,6 +268,31 @@
     - `200`: Account soft-deleted
     - `401`: Unauthorized
     - `409`: Cannot close account with active orders in progress
+    - `500`: Internal Server Error
+
+---
+
+### `POST /accounts/me/deactivate`
+
+- **Auth:** Bearer Token (`Customer`, `Admin`)
+- **Request Payload:** None
+
+- **Database Side Effects & Validation Flow:**
+    1. Temporarily suspends the account by setting `Person.status = 'Inactive'` and `updated_at = SYSUTCDATETIME()`.
+    2. Revokes all active `Token`s for the account in the same transaction. The account is not deleted; a later successful login reactivates it by setting `Person.status = 'Active'`.
+
+- **Success Response (`200`):**
+
+    ```json
+    {
+        "message": "Account suspended successfully"
+    }
+    ```
+
+- **Status Codes:**
+    - `200`: Account suspended and active tokens revoked
+    - `401`: Unauthorized
+    - `404`: Account not found
     - `500`: Internal Server Error
 
 ---
@@ -627,8 +652,8 @@
 - **Request Payload (`application/json`):**
     - `verification_id`: `integer` (`BIGINT`, required; the record whose `code` is being confirmed)
     - `code`: `string` (required, raw OTP code)
-    - `registration_email_verification_id`: `integer` (`BIGINT`, required when no bearer token; the email verification ID returned by `POST /register`)
-    - `registration_phone_verification_id`: `integer` (`BIGINT`, required when no bearer token; the phone verification ID returned by `POST /register`)
+    - `registration_email_verification_id`: `integer` (`BIGINT`, required when no bearer token; the email verification ID returned by `POST /auth/register`)
+    - `registration_phone_verification_id`: `integer` (`BIGINT`, required when no bearer token; the phone verification ID returned by `POST /auth/register`)
 
     For unauthenticated registration confirmation, send both registration IDs with each confirmation request. The email and phone records must be the initial records for the same active, pending customer account, and `verification_id` must equal one of the pair. Confirm the other contact in a separate request using its own code. Authenticated requests need only `verification_id` and `code`.
 

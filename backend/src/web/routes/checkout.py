@@ -30,6 +30,25 @@ router = APIRouter(tags=["Website checkout"])
 logger = logging.getLogger(__name__)
 
 _INSTALLMENT_OPTIONS = {1, 2, 3, 6, 9}
+_CHECKOUT_ERROR_MESSAGES = {
+    "Shipping address not found": "Seçtiğiniz teslimat adresi bulunamadı. Adresinizi kontrol edip yeniden deneyin.",
+    "Cart is empty or checkout requirements are not satisfied": "Sepetiniz boş veya sipariş için gerekli bilgiler eksik. Sepetinizi ve teslimat bilgilerinizi kontrol edin.",
+    "Order could not be placed": "Siparişiniz oluşturulamadı. Sepetinizi ve teslimat bilgilerinizi kontrol edip yeniden deneyin.",
+    "Failed to place order": "Siparişiniz şu anda oluşturulamadı. Lütfen daha sonra yeniden deneyin.",
+}
+
+
+def _checkout_error_message(exc: AppException) -> str:
+    message = _CHECKOUT_ERROR_MESSAGES.get(exc.detail)
+    if message is not None:
+        return message
+    if exc.status_code == 404:
+        return "Teslimat adresi veya sipariş için gerekli bir kayıt bulunamadı."
+    if exc.status_code == 409:
+        return "Siparişiniz mevcut sepet veya stok bilgileriyle oluşturulamadı. Bilgileri güncelleyip yeniden deneyin."
+    if exc.status_code >= 500:
+        return "Siparişiniz şu anda oluşturulamadı. Lütfen daha sonra yeniden deneyin."
+    return "Sipariş isteğiniz tamamlanamadı. Bilgileri kontrol edip yeniden deneyin."
 
 
 def _render_checkout(
@@ -228,7 +247,7 @@ async def checkout_submit(
             request,
             status_code=exc.status_code,
             **values,
-            error=exc.detail,
+            error=_checkout_error_message(exc),
         )
     except Exception:
         logger.exception("Unable to create storefront order")

@@ -145,7 +145,7 @@ async def test_admin_overview_renders_limited_record_snapshot(admin_client):
     assert response.text.index("<body>") < response.text.index('class="admin-shell"')
     assert response.text.index('class="admin-shell"') < response.text.index("</body>")
     assert 'class="admin-shell"' in response.text
-    assert 'href="/static/css/admin.css?v=4"' in response.text
+    assert 'href="/static/css/admin.css?v=5"' in response.text
     assert 'href="/admin" aria-current="page"' in response.text
     assert "Son siparişler" in response.text
     assert "ORD-17" in response.text
@@ -304,7 +304,11 @@ async def test_customer_is_denied_before_admin_data_load(path, admin_client):
     response = await client.get(path)
 
     assert response.status_code == 403
-    assert "mağaza yöneticileri" in response.text
+    assert "Bu sayfa mağaza yöneticilerine özel" in response.text
+    assert "erişim yetkisine sahip değil" in response.text
+    assert 'class="access-denied-card"' in response.text
+    assert 'class="admin-shell"' not in response.text
+    assert 'class="sidebar"' not in response.text
     assert "admin-data-secret" not in response.text
     accounts.me_get.assert_awaited_once_with("customer-token")
     catalog.products_get.assert_not_awaited()

@@ -9,6 +9,11 @@ endblock %} {% block content %}
         <div class="notice notice-success" role="status">
             İletişim doğrulaması tamamlandı. Giriş yapabilirsiniz.
         </div>
+        {% endif %} {% if suspended %}
+        <div class="notice notice-info" role="status">
+            Hesabınız geçici olarak askıya alındı. Yeniden giriş yaptığınızda
+            hesabınız tekrar etkinleşir.
+        </div>
         {% endif %} {% if error %}
         <div class="notice notice-danger" role="alert">{{ error }}</div>
         {% endif %}

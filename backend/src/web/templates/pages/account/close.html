@@ -1,47 +1,88 @@
-{% extends "base.html" %} {% block title %}Hesabı kapat — {{ brand_name }}{%
+{% extends "base.html" %} {% block title %}Hesap durumu — {{ brand_name }}{%
 endblock %} {% block content %}
-<section class="section account-page">
+<section class="section account-page account-status-page">
     <p class="eyebrow">HESAP MERKEZİ</p>
-    <h1>Hesabınızı kapatın</h1>
-    {% include "pages/account/nav.html" %}
-    <div class="notice notice-warning" role="alert">
-        <strong>Bu işlem hesabınızı kapatır.</strong>
-        <p>
-            Hesabınıza erişiminiz sona erer. Kapanış, devam eden siparişler
-            varsa tamamlanamayabilir. Bu işlem geri alınamaz.
-        </p>
-    </div>
-    {% if error %}
-    <div class="notice notice-danger" role="alert">{{ error }}</div>
+    <h1>Hesap durumu</h1>
+    {% include "pages/account/nav.html" %} {% if error %}
+    <div class="</h1>notice notice-danger" role="alert">{{ error }}</div>
     {% endif %}
-    <form
-        action="/account/close"
-        method="post"
-        class="content-card account-close-form"
-    >
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <div class="form-field">
-            <label for="</h1></strong></p>confirmation"
-                >Onaylamak için <strong>KAPAT</strong> yazın</label
+
+    <div class="account-status-grid">
+        <section
+            class="content-card account-status-card"
+            aria-labelledby="suspend-account-title"
+        >
+            <p class="eyebrow">GEÇİCİ</p>
+            <h2 id="suspend-account-title">Hesabınızı askıya alın</h2>
+            <p class="account-status-description">
+                Hesabınızdan çıkış yapılır ve etkin oturumlar kapatılır. Daha
+                sonra yeniden giriş yaptığınızda hesabınız tekrar etkinleşir.
+            </p>
+            <form
+                action="/account/suspend"
+                method="post"
+                class="account-status-form"
             >
-            <input
-                id="confirmation"
-                name="confirmation"
-                autocomplete="off"
-                required
-                aria-describedby="close-help"
-                value="{{ form_values.get('confirmation', '') }}"
-            />
-            <small id="close-help" class="field-hint"
-                >Hesap kapatma talebini yalnızca açıkça onayladığınızda
-                işleriz.</small
+                <input
+                    type="hidden"
+                    name="csrf_token"
+                    value="{{ csrf_token }}"
+                />
+                <div class="form-field">
+                    <label for="suspend-confirmation"
+                        >Onaylamak için <strong>ASKIYA AL</strong> yazın</label
+                    >
+                    <input
+                        id="suspend-confirmation"
+                        name="confirmation"
+                        autocomplete="off"
+                        required
+                        value="{{ suspend_form_values.get('confirmation', '') }}"
+                    />
+                </div>
+                <button class="button button-outline" type="submit">
+                    Hesabımı askıya al
+                </button>
+            </form>
+        </section>
+
+        <section
+            class="content-card account-status-card account-status-card-close"
+            aria-labelledby="close-account-title"
+        >
+            <p class="eyebrow">KALICI</p>
+            <h2 id="close-account-title">Hesabınızı kalıcı olarak kapatın</h2>
+            <p class="account-status-description">
+                Hesabınıza yeniden giriş yapamazsınız. Devam eden siparişler
+                varsa kapatma işlemi tamamlanamaz. Bu işlem geri alınamaz.
+            </p>
+            <form
+                action="/account/close"
+                method="post"
+                class="account-status-form"
             >
-        </div>
-        <div class="form-actions">
-            <button class="button button-danger" type="submit">
-                Hesabımı kapat
-            </button>
-        </div>
-    </form>
+                <input
+                    type="hidden"
+                    name="csrf_token"
+                    value="{{ csrf_token }}"
+                />
+                <div class="form-field">
+                    <label for="close-confirmation"
+                        >Onaylamak için <strong>KAPAT</strong> yazın</label
+                    >
+                    <input
+                        id="close-confirmation"
+                        name="confirmation"
+                        autocomplete="off"
+                        required
+                        value="{{ form_values.get('confirmation', '') }}"
+                    />
+                </div>
+                <button class="button button-danger" type="submit">
+                    Hesabımı kalıcı olarak kapat
+                </button>
+            </form>
+        </section>
+    </div>
 </section>
 {% endblock %}

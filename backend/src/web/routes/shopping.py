@@ -20,11 +20,36 @@ from .authentication import (
     _csrf_is_valid,
     _origin_is_same_site,
 )
-from .pages import _render
+from .pages import EMPTY_FORM_VALUE, _render
 
 router = APIRouter(tags=["Website shopping"])
 logger = logging.getLogger(__name__)
 _FORM_LIMIT = 16_384
+_SHOPPING_ERROR_MESSAGES = {
+    "Cart not found": "Sepetiniz bulunamadı. Sayfayı yenileyip yeniden deneyin.",
+    "Product variant not found": "Seçtiğiniz ürün seçeneği artık mevcut değil. Ürün sayfasından yeniden seçin.",
+    "Product variant is inactive": "Bu ürün seçeneği artık satışta değil.",
+    "Requested quantity exceeds available stock": "İstenen miktar mevcut stoktan fazla. Lütfen ürün miktarını azaltın.",
+    "Cart item not found": "Sepetinizde bu ürün bulunamadı. Sayfayı yenileyip yeniden deneyin.",
+    "Cart item could not be added": "Ürün sepete eklenemedi. Lütfen yeniden deneyin.",
+    "Wishlist not found": "İstek listeniz bulunamadı. Sayfayı yenileyip yeniden deneyin.",
+    "Wishlist or product variant not found": "İstek listenize eklemek istediğiniz ürün bulunamadı.",
+    "Variant is already in the wishlist": "Bu kreasyon zaten istek listenizde.",
+    "Wishlist item not found": "Bu kreasyon istek listenizde bulunamadı.",
+}
+
+
+def _shopping_error_message(exc: AppException) -> str:
+    message = _SHOPPING_ERROR_MESSAGES.get(exc.detail)
+    if message is not None:
+        return message
+    if exc.status_code == 404:
+        return "İşlem yapmak istediğiniz kayıt bulunamadı. Sayfayı yenileyip yeniden deneyin."
+    if exc.status_code == 409:
+        return "İşlem stok veya alışveriş listesi kuralları nedeniyle tamamlanamadı. Bilgileri kontrol edip yeniden deneyin."
+    if exc.status_code >= 500:
+        return "İşlem şu anda tamamlanamadı. Lütfen daha sonra yeniden deneyin."
+    return "İstek tamamlanamadı. Bilgileri kontrol edip yeniden deneyin."
 
 
 def _private_render(
@@ -87,7 +112,7 @@ def _csrf_rejected(request: Request, page: str) -> HTMLResponse:
         request,
         f"pages/{page}.html",
         status_code=403,
-        csrf_token="",
+        csrf_token=EMPTY_FORM_VALUE,
         cart=None,
         wishlist=None,
         notice=None,
@@ -218,7 +243,11 @@ async def cart_item_add(
         if exc.status_code >= 500:
             logger.exception("Website cart service returned a server error")
         return await _cart_page(
-            request, service, token, error=exc.detail, status_code=exc.status_code
+            request,
+            service,
+            token,
+            error=_shopping_error_message(exc),
+            status_code=exc.status_code,
         )
     except Exception:
         logger.exception("Unable to add website cart item")
@@ -265,7 +294,11 @@ async def cart_quantity_update(
         if exc.status_code >= 500:
             logger.exception("Website cart service returned a server error")
         return await _cart_page(
-            request, service, token, error=exc.detail, status_code=exc.status_code
+            request,
+            service,
+            token,
+            error=_shopping_error_message(exc),
+            status_code=exc.status_code,
         )
     except Exception:
         logger.exception("Unable to update website cart item")
@@ -302,14 +335,18 @@ async def cart_item_remove(
     ):
         return _csrf_rejected(request, "cart")
     try:
-        result = await service.cart_item_delete(token, cart_item_id)
+        await service.cart_item_delete(token, cart_item_id)
     except UnauthorizedException:
         return _login_redirect("/cart")
     except AppException as exc:
         if exc.status_code >= 500:
             logger.exception("Website cart service returned a server error")
         return await _cart_page(
-            request, service, token, error=exc.detail, status_code=exc.status_code
+            request,
+            service,
+            token,
+            error=_shopping_error_message(exc),
+            status_code=exc.status_code,
         )
     except Exception:
         logger.exception("Unable to remove website cart item")
@@ -320,7 +357,9 @@ async def cart_item_remove(
             error="Ürün sepetten çıkarılamadı. Lütfen yeniden deneyin.",
             status_code=503,
         )
-    return await _cart_page(request, service, token, notice=result.message)
+    return await _cart_page(
+        request, service, token, notice="Ürün sepetinizden kaldırıldı."
+    )
 
 
 @router.get(
@@ -379,7 +418,11 @@ async def wishlist_item_add(
         if exc.status_code >= 500:
             logger.exception("Website wishlist service returned a server error")
         return await _wishlist_page(
-            request, service, token, error=exc.detail, status_code=exc.status_code
+            request,
+            service,
+            token,
+            error=_shopping_error_message(exc),
+            status_code=exc.status_code,
         )
     except Exception:
         logger.exception("Unable to add website wishlist item")
@@ -411,14 +454,18 @@ async def wishlist_item_remove(
     ):
         return _csrf_rejected(request, "wishlist")
     try:
-        result = await service.wishlist_item_delete(token, wishlist_item_id)
+        await service.wishlist_item_delete(token, wishlist_item_id)
     except UnauthorizedException:
         return _login_redirect("/wishlist")
     except AppException as exc:
         if exc.status_code >= 500:
             logger.exception("Website wishlist service returned a server error")
         return await _wishlist_page(
-            request, service, token, error=exc.detail, status_code=exc.status_code
+            request,
+            service,
+            token,
+            error=_shopping_error_message(exc),
+            status_code=exc.status_code,
         )
     except Exception:
         logger.exception("Unable to remove website wishlist item")
@@ -429,4 +476,6 @@ async def wishlist_item_remove(
             error="Ürün istek listesinden çıkarılamadı. Lütfen yeniden deneyin.",
             status_code=503,
         )
-    return await _wishlist_page(request, service, token, notice=result.message)
+    return await _wishlist_page(
+        request, service, token, notice="Kreasyon istek listenizden kaldırıldı."
+    )

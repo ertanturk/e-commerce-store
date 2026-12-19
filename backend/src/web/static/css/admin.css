@@ -576,6 +576,70 @@ section,
 .panel {
     margin: 0;
 }
+.access-denied-page {
+    width: 100%;
+    max-width: none;
+    min-height: 100vh;
+    margin: 0;
+    padding: 32px 20px;
+    display: grid;
+    place-items: center;
+    background:
+        radial-gradient(
+            ellipse at 50% 42%,
+            rgb(168 181 160 / 17%),
+            transparent 48%
+        ),
+        var(--admin-background);
+}
+.access-denied-card {
+    width: min(100%, 560px);
+    padding: clamp(28px, 5vw, 48px);
+    border: 1px solid var(--admin-line);
+    border-radius: 16px;
+    background: var(--admin-surface);
+    box-shadow: 0 18px 50px rgb(52 72 61 / 10%);
+    text-align: center;
+}
+.access-denied-icon {
+    width: 54px;
+    height: 54px;
+    margin: 0 auto 20px;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgb(185 120 91 / 25%);
+    border-radius: 16px;
+    background: rgb(185 120 91 / 9%);
+    color: var(--admin-highlight);
+}
+.access-denied-icon svg {
+    width: 25px;
+    height: 25px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.7;
+}
+.access-denied-card .eyebrow {
+    margin-bottom: 10px;
+}
+.access-denied-card h1 {
+    margin: 0 0 12px;
+    color: var(--admin-ink);
+    font-size: clamp(25px, 4vw, 34px);
+    line-height: 1.2;
+}
+.access-denied-card > p:not(.eyebrow) {
+    max-width: 390px;
+    margin: 0 auto 24px;
+    color: var(--admin-muted);
+    font-size: 14px;
+}
+.access-denied-card .button {
+    min-height: 44px;
+    padding-inline: 18px;
+}
 .pagination {
     margin-top: 16px;
     display: flex;

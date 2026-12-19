@@ -269,6 +269,27 @@ class AccountsService:
         logger.info("Account closed")
         return DeleteProfileResponse()
 
+    async def me_deactivate(self, raw_token: str) -> MessageResponse:
+        """Temporarily suspend the authenticated account and revoke its tokens."""
+        person = await self._get_authenticated_person(raw_token)
+        try:
+            inactive_person = await update_person_status(
+                self.main_database, person.person_id, "Inactive"
+            )
+            if inactive_person is None:
+                raise NotFoundException("Account not found")
+            await self.main_database.commit()
+        except NotFoundException:
+            await self.main_database.rollback()
+            raise
+        except Exception as exc:
+            await self.main_database.rollback()
+            logger.exception("Failed to suspend account")
+            raise InternalServerException("Failed to suspend account") from exc
+
+        logger.info("Account suspended")
+        return MessageResponse(message="Account suspended successfully")
+
     async def me_phone_post(
         self, raw_token: str, payload: CreatePhoneRequest
     ) -> PhoneResponse:

@@ -36,7 +36,7 @@ from .authentication import (
     _csrf_is_valid,
     _origin_is_same_site,
 )
-from .pages import _render
+from .pages import EMPTY_FORM_VALUE, _render
 
 router = APIRouter(tags=["Website accounts"])
 logger = logging.getLogger(__name__)
@@ -130,10 +130,12 @@ def _error_message(exc: AppException) -> str:
 
 
 def _validation_errors(exc: ValidationError) -> dict[str, str]:
+    current_field_message = "Mevcut şifrenizi girin."
+    new_field_message = "Yeni şifrenizi kontrol edin."
     messages = {
         "email": "Geçerli bir e-posta adresi girin.",
-        "current_password": "Mevcut şifrenizi girin.",
-        "new_password": "Yeni şifrenizi kontrol edin.",
+        "current_password": current_field_message,
+        "new_password": new_field_message,
         "customer_type": "Fatura türünü seçin.",
         "tc_no": "T.C. kimlik numarası 11 haneli olmalıdır.",
         "tax_number": "Vergi numarasını kontrol edin.",
@@ -155,6 +157,7 @@ def _render_account(
     context.setdefault("error", None)
     context.setdefault("field_errors", {})
     context.setdefault("form_values", {})
+    context.setdefault("suspend_form_values", {})
     context.setdefault("status_labels", STATUS_LABELS)
     response = _render(
         request,
@@ -344,7 +347,9 @@ async def account_profile_save(
         key: form.get(key, "")
         for key in ("first_name", "middle_name", "last_name", "email")
     }
-    values.update({"current_password": "", "new_password": ""})
+    values.update(
+        {"current_password": EMPTY_FORM_VALUE, "new_password": EMPTY_FORM_VALUE}
+    )
     payload_values = {
         key: (None if key == "middle_name" and value == "" else value)
         for key, value in values.items()
@@ -859,6 +864,56 @@ async def account_close_page(
     if isinstance(profile, (HTMLResponse, RedirectResponse)):
         return profile
     return _render_account(request, "close", error=None)
+
+
+@router.post(
+    "/account/suspend", response_class=HTMLResponse, name="account-suspend-submit"
+)
+async def account_suspend_submit(
+    request: Request, accounts: AccountsServiceDep
+) -> Response:
+    token = _require_token(request)
+    if isinstance(token, RedirectResponse):
+        return token
+    form = await _form_values(request)
+    csrf_error = await _check_mutation(request, form)
+    if csrf_error is not None:
+        return csrf_error
+    confirmation = form.get("confirmation", "")
+    if confirmation.strip() != "ASKIYA AL":
+        return _render_account(
+            request,
+            "close",
+            status_code=422,
+            error='Hesabı askıya almak için onay alanına "ASKIYA AL" yazın.',
+            suspend_form_values={"confirmation": confirmation},
+        )
+    try:
+        await accounts.me_deactivate(token)
+    except UnauthorizedException:
+        return _login_redirect(request)
+    except AppException as exc:
+        if exc.status_code >= 500:
+            logger.exception("Customer account suspension returned a server error")
+        return _render_account(
+            request,
+            "close",
+            status_code=exc.status_code,
+            error=_error_message(exc),
+            suspend_form_values={"confirmation": confirmation},
+        )
+    except Exception:
+        logger.exception("Customer account suspension failed")
+        return _render_account(
+            request,
+            "close",
+            status_code=503,
+            error="Hesabınız şu anda askıya alınamıyor. Lütfen yeniden deneyin.",
+            suspend_form_values={"confirmation": confirmation},
+        )
+    response = RedirectResponse("/web/auth/login?suspended=1", status_code=303)
+    _clear_browser_cookies(response)
+    return response
 
 
 @router.post("/account/close", response_class=HTMLResponse, name="account-close-submit")

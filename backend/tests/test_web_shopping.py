@@ -15,7 +15,7 @@ from src.api.dependencies import (
     get_payments_service,
     get_shopping_service,
 )
-from src.utils.exceptions.exceptions import UnauthorizedException
+from src.utils.exceptions.exceptions import ConflictException, UnauthorizedException
 from src.web.routes.authentication import _new_csrf_pair
 from src.web.routes.checkout import router as checkout_router
 from src.web.routes.shopping import router as shopping_router
@@ -177,7 +177,7 @@ async def test_populated_cart_renders_backend_values_without_invented_images(
     assert "data-toast-dismiss" in rendered
     assert "Kupon kodu" in rendered
     assert "Varyant indirimi" in rendered
-    assert "app.css?v=15" in rendered
+    assert "app.css?v=19" in rendered
     assert "app.js?v=7" in rendered
     assert "220,00 ₺" in rendered
     assert "240,00 ₺" in rendered
@@ -238,10 +238,13 @@ async def test_populated_wishlist_renders_backend_values(
     assert "https://images.example.test/wishlist-vase.jpg" in response.text
     assert 'alt="El yapımı seramik vazo"' in response.text
     assert "Stokta" in response.text
-    assert "satın alma veya stok ayırma işlemi yapılmaz" in " ".join(
+    assert "ürünleri sepete eklemez veya stok ayırmaz" in " ".join(
         response.text.split()
     )
     assert 'class="editorial-page section wishlist-page"' in response.text
+    assert 'class="wishlist-heading"' in response.text
+    assert 'class="wishlist-count"' in response.text
+    assert 'class="wishlist-content"' in response.text
     assert 'class="wishlist-item"' in response.text
     assert 'class="wishlist-item-image"' in response.text
     assert 'class="wishlist-item-copy"' in response.text
@@ -317,12 +320,34 @@ async def test_wishlist_remove_calls_service_and_renders_latest_list(
     )
 
     assert response.status_code == 200
-    assert "Item removed from wishlist" in response.text
+    assert "Kreasyon istek listenizden kaldırıldı." in response.text
+    assert "Item removed from wishlist" not in response.text
     assert "İstek listeniz boş" in response.text
     shopping_service.wishlist_item_delete.assert_awaited_once_with(
         "customer-access-token", 7
     )
     shopping_service.wishlist_get.assert_awaited_once_with("customer-access-token")
+
+
+@pytest.mark.asyncio
+async def test_cart_service_errors_are_shown_in_turkish(
+    shopping_client, shopping_service
+):
+    csrf_token = _authenticate(shopping_client)
+    shopping_service.cart_item_post.side_effect = ConflictException(
+        "Requested quantity exceeds available stock"
+    )
+    shopping_service.cart_get.return_value = _cart([_cart_item()])
+
+    response = await shopping_client.post(
+        "/cart/items",
+        data={"csrf_token": csrf_token, "variant_id": "18", "quantity": "99"},
+        headers={"Origin": "http://testserver"},
+    )
+
+    assert response.status_code == 409
+    assert "İstenen miktar mevcut stoktan fazla" in response.text
+    assert "Requested quantity exceeds available stock" not in response.text
 
 
 @pytest.mark.asyncio
@@ -342,6 +367,36 @@ async def test_missing_and_expired_access_cookie_redirect_to_safe_login_path(
     assert expired.status_code == 303
     assert expired.headers["location"] == "/web/auth/login?next_path=/cart"
     shopping_service.cart_get.assert_awaited_once_with("expired-token")
+
+
+@pytest.mark.asyncio
+async def test_checkout_service_errors_are_shown_in_turkish(
+    shopping_client,
+    shopping_service,
+    accounts_service,
+    orders_service,
+):
+    csrf_token = _authenticate(shopping_client)
+    shopping_service.cart_get.return_value = _cart([_cart_item()])
+    accounts_service.me_addresses_get.return_value = SimpleNamespace(
+        addresses=[_address()]
+    )
+    orders_service.checkout.side_effect = ConflictException("Order could not be placed")
+
+    response = await shopping_client.post(
+        "/checkout",
+        data={
+            "csrf_token": csrf_token,
+            "shipping_address_id": "4",
+            "method": "Credit Card",
+            "installment_count": "1",
+        },
+        headers={"Origin": "http://testserver"},
+    )
+
+    assert response.status_code == 409
+    assert "Siparişiniz oluşturulamadı" in response.text
+    assert "Order could not be placed" not in response.text
 
 
 @pytest.mark.asyncio
@@ -382,6 +437,23 @@ async def test_checkout_renders_address_payment_method_and_server_total(
     assert "220,00 ₺" in " ".join(response.text.split())
     assert "mock ödeme servisine gönderilir" in response.text
     assert 'name="card_number"' not in response.text
+
+
+@pytest.mark.asyncio
+async def test_checkout_empty_address_uses_compact_guidance(
+    shopping_client, shopping_service, accounts_service
+):
+    _authenticate(shopping_client)
+    shopping_service.cart_get.return_value = _cart([_cart_item()])
+    accounts_service.me_addresses_get.return_value = SimpleNamespace(addresses=[])
+
+    response = await shopping_client.get("/checkout")
+
+    assert response.status_code == 200
+    assert 'class="checkout-address-empty" role="status"' in response.text
+    assert "Teslimat adresi ekle" in response.text
+    assert 'class="checkout-billing-note" role="note"' in response.text
+    assert "Bireysel alışverişte fatura profili gerekmez." in response.text
 
 
 @pytest.mark.asyncio

@@ -16,7 +16,7 @@
 erDiagram
     Person {
         BIGINT person_id PK "NOT NULL"
-        VARCHAR(8) role "NOT NULL"
+        VARCHAR(10) role "NOT NULL"
         VARCHAR(20) username UK "NOT NULL"
         VARCHAR(255) password_hash "NOT NULL"
         NVARCHAR(255) first_name "NOT NULL"
@@ -629,24 +629,24 @@ Event(event_id (PK), session_id (FK), person_id, event_type, page_url, category_
 
 ## 5. Indexes
 
-| Table          | Index                                  | Purpose                                             |
-| -------------- | -------------------------------------- | --------------------------------------------------- |
-| [PhoneNumber]  | (`person_id`)                          | List a person's phones                              |
-| [Verification] | (`person_id`, `type`)                  | Find pending verifications                          |
-| [Address]      | (`person_id`)                          | List a person's addresses                           |
-| [Token]        | (`person_id`)                          | Revoke or list a person's tokens                    |
-| [Category]     | (`parent_id`)                          | Walk the category tree                              |
-| [Product]      | (`category_id`, `is_active`)           | Category listing pages                              |
-| [ProductImage] | (`product_id`, `display_order`)        | Ordered gallery                                     |
-| [CartItem]     | (`variant_id`)                         | Reverse lookup (cart is covered by the unique pair) |
-| [WishlistItem] | (`variant_id`)                         | Reverse lookup                                      |
-| [CouponUsage]  | (`coupon_id`, `person_id`)             | Check usage limits                                  |
-| [Order]        | (`person_id`, `created_at` DESC)       | Order history                                       |
-| [Order]        | (`status`, `created_at`)               | Admin order queues                                  |
-| [OrderItem]    | (`order_id`), (`variant_id`)           | Order detail, sales per variant                     |
-| [Payment]      | (`order_id`)                           | Order payments                                      |
-| [ShipmentItem] | (`order_item_id`)                      | Shipped/returned status per item                    |
-| [Comment]      | (`variant_id`, `status`, `created_at`) | Approved reviews per variant                        |
+| Table          | Index                                    | Purpose                                             |
+| -------------- | ---------------------------------------- | --------------------------------------------------- |
+| [PhoneNumber]  | (`person_id`)                            | List a person's phones                              |
+| [Verification] | (`person_id`, `type`)                    | Find pending verifications                          |
+| [Address]      | (`person_id`)                            | List a person's addresses                           |
+| [Token]        | (`person_id`) WHERE `revoked_at IS NULL` | Revoke or list a person's active tokens             |
+| [Category]     | (`parent_id`)                            | Walk the category tree                              |
+| [Product]      | (`category_id`, `is_active`)             | Category listing pages                              |
+| [ProductImage] | (`product_id`, `display_order`)          | Ordered gallery                                     |
+| [CartItem]     | (`variant_id`)                           | Reverse lookup (cart is covered by the unique pair) |
+| [WishlistItem] | (`variant_id`)                           | Reverse lookup                                      |
+| [CouponUsage]  | (`coupon_id`, `person_id`)               | Check usage limits                                  |
+| [Order]        | (`person_id`, `created_at` DESC)         | Order history                                       |
+| [Order]        | (`status`, `created_at`)                 | Admin order queues                                  |
+| [OrderItem]    | (`order_id`), (`variant_id`)             | Order detail, sales per variant                     |
+| [Payment]      | (`order_id`)                             | Order payments                                      |
+| [ShipmentItem] | (`order_item_id`)                        | Shipped/returned status per item                    |
+| [Comment]      | (`variant_id`, `status`, `created_at`)   | Approved reviews per variant                        |
 
 ---
 
