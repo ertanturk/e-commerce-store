@@ -122,3 +122,78 @@ BEGIN
     END;
 END;
 GO
+
+CREATE OR ALTER TRIGGER Shopping.TRG_Coupon_Audit
+ON Shopping.Coupon
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    INSERT INTO Audit.AuditLog (table_name, record_id, operation, old_values, new_values)
+    SELECT
+        N'Shopping.Coupon',
+        COALESCE(i.coupon_id, d.coupon_id),
+        CASE WHEN d.coupon_id IS NULL THEN 'INSERT'
+             WHEN i.coupon_id IS NULL THEN 'DELETE'
+             ELSE 'UPDATE' END,
+        CASE WHEN d.coupon_id IS NULL THEN NULL
+             ELSE (SELECT d.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER) END,
+        CASE WHEN i.coupon_id IS NULL THEN NULL
+             ELSE (SELECT i.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER) END
+    FROM inserted AS i
+    FULL OUTER JOIN deleted AS d ON i.coupon_id = d.coupon_id;
+END;
+GO
+
+CREATE OR ALTER TRIGGER Sales.TRG_Payment_Audit
+ON Sales.Payment
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    INSERT INTO Audit.AuditLog (table_name, record_id, operation, old_values, new_values)
+    SELECT
+        N'Sales.Payment',
+        COALESCE(i.payment_id, d.payment_id),
+        CASE WHEN d.payment_id IS NULL THEN 'INSERT'
+             WHEN i.payment_id IS NULL THEN 'DELETE'
+             ELSE 'UPDATE' END,
+        CASE WHEN d.payment_id IS NULL THEN NULL
+             ELSE (SELECT d.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER) END,
+        CASE WHEN i.payment_id IS NULL THEN NULL
+             ELSE (SELECT i.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER) END
+    FROM inserted AS i
+    FULL OUTER JOIN deleted AS d ON i.payment_id = d.payment_id;
+END;
+GO
+
+CREATE OR ALTER TRIGGER Sales.TRG_Order_Audit
+ON Sales.[Order]
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    INSERT INTO Audit.AuditLog (table_name, record_id, operation, old_values, new_values)
+    SELECT
+        N'Sales.Order',
+        COALESCE(i.order_id, d.order_id),
+        CASE WHEN d.order_id IS NULL THEN 'INSERT'
+             WHEN i.order_id IS NULL THEN 'DELETE'
+             ELSE 'UPDATE' END,
+        CASE WHEN d.order_id IS NULL THEN NULL ELSE (
+            SELECT d.order_id, d.person_id, d.order_number, d.status, d.subtotal,
+                   d.total_discount, d.total_kdv, d.shipping_cost, d.total_price,
+                   d.created_at, d.updated_at
+            FOR JSON PATH, WITHOUT_ARRAY_WRAPPER) END,
+        CASE WHEN i.order_id IS NULL THEN NULL ELSE (
+            SELECT i.order_id, i.person_id, i.order_number, i.status, i.subtotal,
+                   i.total_discount, i.total_kdv, i.shipping_cost, i.total_price,
+                   i.created_at, i.updated_at
+            FOR JSON PATH, WITHOUT_ARRAY_WRAPPER) END
+    FROM inserted AS i
+    FULL OUTER JOIN deleted AS d ON i.order_id = d.order_id;
+END;
+GO

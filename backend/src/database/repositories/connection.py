@@ -1,7 +1,7 @@
 from collections.abc import AsyncGenerator
 
 import pyodbc
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.dialects.mssql import CHAR
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -77,6 +77,9 @@ LogSessionLocal = async_sessionmaker(log_engine, expire_on_commit=False)
 async def get_main_session() -> AsyncGenerator[AsyncSession]:
     async with MainSessionLocal() as session:
         try:
+            await session.execute(
+                text("EXEC sp_set_session_context N'person_id', NULL")
+            )
             yield session
             await session.commit()
         except Exception:

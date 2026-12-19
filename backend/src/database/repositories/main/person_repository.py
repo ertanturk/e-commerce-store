@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from typing import Literal
 
-from sqlalchemy import func, or_, select, true, update
+from sqlalchemy import func, or_, select, text, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
@@ -676,7 +676,13 @@ async def get_valid_token_by_hash(
         )
     )
     row = (await session.execute(stmt)).one_or_none()
-    return (row[0], row[1]) if row is not None else None
+    if row is None:
+        return None
+    await session.execute(
+        text("EXEC sp_set_session_context N'person_id', :pid"),
+        {"pid": row[1].person_id},
+    )
+    return (row[0], row[1])
 
 
 async def revoke_token(session: AsyncSession, token_hash: str) -> bool:
