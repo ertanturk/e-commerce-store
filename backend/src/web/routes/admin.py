@@ -83,6 +83,43 @@ STATUS_LABELS = {
     "Individual": "Bireysel",
     "Corporate": "Kurumsal",
 }
+ADMIN_ACTION_ERRORS = {
+    "Category slug is already in use": "Bu URL kısa adı başka bir kategori tarafından kullanılıyor.",
+    "Category parent would create a cycle": "Bir kategori kendisinin alt kategorisi olamaz.",
+    "Category has subcategories or products attached": "Alt kategorileri veya ürünleri bulunan kategori silinemez.",
+    "Category has dependent catalog records": "Katalog kayıtlarına bağlı kategori silinemez.",
+    "Category update conflicts with existing data": "Kategori, mevcut kayıtlarla çakıştığı için güncellenemedi.",
+    "Parent category not found": "Seçilen üst kategori bulunamadı. Sayfayı yenileyip tekrar deneyin.",
+    "Category not found": "Kategori bulunamadı. Sayfayı yenileyip tekrar deneyin.",
+    "Product slug is already in use": "Bu URL kısa adı başka bir ürün tarafından kullanılıyor.",
+    "Product slug, SKU, or variant already exists": "Ürün bilgileri veya varyantı mevcut bir kayıtla çakışıyor.",
+    "Product has historical orders and cannot be deleted": "Sipariş geçmişi bulunan ürün silinemez.",
+    "Product not found": "Ürün bulunamadı. Sayfayı yenileyip tekrar deneyin.",
+    "Variant SKU or product options already exist": "Bu stok kodu veya varyant seçenekleri zaten kullanılıyor.",
+    "Cannot delete the last variant or a variant with existing orders": "Son varyant veya sipariş geçmişi bulunan bir varyant silinemez.",
+    "Variant has existing orders": "Sipariş geçmişi bulunan varyant silinemez.",
+    "Variant not found": "Varyant bulunamadı. Sayfayı yenileyip tekrar deneyin.",
+    "discount_price must be less than base_price": "İndirimli fiyat, liste fiyatından düşük olmalıdır.",
+    "Image variant does not belong to the product": "Seçilen varyant bu ürüne ait değil.",
+    "Image conflicts with a product constraint": "Görsel bilgileri ürün kurallarıyla çakışıyor.",
+    "Image not found": "Görsel bulunamadı. Sayfayı yenileyip tekrar deneyin.",
+    "Coupon code is already in use": "Bu kupon kodu zaten kullanılıyor.",
+    "Coupon code or constraints are invalid": "Kupon kodunu ve kampanya koşullarını kontrol edin.",
+    "Coupon code cannot change after redemption": "Kullanılmış bir kuponun kodu değiştirilemez.",
+    "Percentage discount cannot exceed 100": "Yüzde indirimi %100'ü aşamaz.",
+    "valid_until must be later than valid_from": "Bitiş tarihi başlangıç tarihinden sonra olmalıdır.",
+    "Coupon update conflicts with usage or coupon rules": "Kupon, kullanım durumu veya kampanya kurallarıyla çakışıyor.",
+    "Coupon not found": "Kupon bulunamadı. Sayfayı yenileyip tekrar deneyin.",
+    "Order cannot be cancelled in its current status": "Bu durumdaki sipariş iptal edilemez.",
+    "Invalid order status transition": "Bu sipariş için seçilen durum geçişine izin verilmiyor.",
+    "Order not found": "Sipariş bulunamadı. Sayfayı yenileyip tekrar deneyin.",
+}
+ADMIN_ACTION_ERROR_FALLBACKS = {
+    401: "Oturumunuzun süresi dolmuş. Yeniden giriş yapıp tekrar deneyin.",
+    403: "Bu işlem için yetkiniz bulunmuyor.",
+    404: "İstenen kayıt bulunamadı. Sayfayı yenileyip tekrar deneyin.",
+    409: "Bu işlem mevcut kayıtlar veya sipariş geçmişi nedeniyle tamamlanamıyor.",
+}
 ORDER_STATUSES: tuple[OrderStatus, ...] = (
     "Pending",
     "Paid",
@@ -314,11 +351,14 @@ async def _run_admin_action(
         )
     except AppException as exc:
         _log_admin_service_error(exc)
-        message = (
-            exc.detail
-            if exc.status_code < 500
-            else "Değişiklik kaydedilemedi. Lütfen tekrar deneyin."
-        )
+        message = ADMIN_ACTION_ERRORS.get(exc.detail)
+        if message is None:
+            message = ADMIN_ACTION_ERROR_FALLBACKS.get(
+                exc.status_code,
+                "Değişiklik kaydedilemedi. Girdiğiniz bilgileri kontrol edip tekrar deneyin."
+                if exc.status_code < 500
+                else "Değişiklik kaydedilemedi. Lütfen tekrar deneyin.",
+            )
         return _admin_redirect(path, error=message)
     except Exception:
         logger.exception("Admin form action failed")

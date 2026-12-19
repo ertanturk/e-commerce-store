@@ -285,7 +285,7 @@ async def delete_product(session: AsyncSession, product_id: int) -> bool:
         .join(ProductVariant, ProductVariant.variant_id == OrderItem.variant_id)
         .where(ProductVariant.product_id == product_id)
     )
-    if await session.scalar(select(has_order_history)):
+    if await session.scalar(select(literal(True)).where(has_order_history)):
         return False
     await session.execute(
         delete(ProductImage).where(ProductImage.product_id == product_id)

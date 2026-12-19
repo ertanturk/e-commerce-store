@@ -1,7 +1,15 @@
-{% extends "admin/base.html" %}
-{% block title %}Yönetim isteği tamamlanamadı{% endblock %}
-{% block section_label %}Hata{% endblock %}
-{% block content %}
-<section class="panel"><p class="eyebrow">İŞLEM TAMAMLANAMADI</p><h1>İstek şu anda tamamlanamıyor</h1>{% if error %}<p>{{ error }}</p>{% else %}<p>Yönetim verileri yüklenemedi. Lütfen kısa bir süre sonra yeniden deneyin.</p>{% endif %}<a class="button" href="/admin">Genel bakışa dön</a></section>
+{% extends "admin/base.html" %} {% block title %}Yönetim isteği tamamlanamadı{%
+endblock %} {% block section_label %}Hata{% endblock %} {% block content %}
+<section class="panel">
+    <p class="eyebrow">İŞLEM TAMAMLANAMADI</p>
+    <h1>İstek şu anda tamamlanamıyor</h1>
+    {% if error %}
+    <p>{{ error }}</p>
+    {% else %}
+    <p>
+        Yönetim verileri yüklenemedi. Lütfen kısa bir süre sonra yeniden
+        deneyin.
+    </p>
+    {% endif %}<a class="button" href="/admin">Genel bakışa dön</a>
+</section>
 {% endblock %}
-</h1></p>

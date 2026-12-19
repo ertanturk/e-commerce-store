@@ -24,6 +24,7 @@ from src.database.repositories.main.payment_repository import (
     get_refundable_charge,
 )
 from src.database.repositories.main.product_repository import (
+    delete_product,
     delete_product_variant,
     list_products,
 )
@@ -123,12 +124,20 @@ async def test_repository_exists_probes_compile_as_sql_server_predicates() -> No
     await delete_product_variant(session, 3, 4)
     order_history_probe = session.scalar.await_args_list[2].args[0]
 
+    session.reset_mock()
+    session.get.return_value = SimpleNamespace(product_id=3)
+    session.scalar.side_effect = None
+    session.scalar.return_value = True
+    assert await delete_product(session, 3) is False
+    product_order_history_probe = session.scalar.await_args.args[0]
+
     for statement in (
         payment_probe,
         refund_probe,
         in_flight_probe,
         status_probe,
         order_history_probe,
+        product_order_history_probe,
     ):
         sql = str(statement.compile(dialect=mssql.dialect())).upper()
         assert "SELECT EXISTS" not in sql

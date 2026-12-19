@@ -17,7 +17,7 @@ from src.api.dependencies import (
     get_promotions_service,
 )
 from src.config.settings import get_website_settings
-from src.utils.exceptions.exceptions import UnauthorizedException
+from src.utils.exceptions.exceptions import ConflictException, UnauthorizedException
 from src.web.routes.admin import router as admin_router
 from src.web.routes.authentication import _csrf_signature
 
@@ -145,7 +145,7 @@ async def test_admin_overview_renders_limited_record_snapshot(admin_client):
     assert response.text.index("<body>") < response.text.index('class="admin-shell"')
     assert response.text.index('class="admin-shell"') < response.text.index("</body>")
     assert 'class="admin-shell"' in response.text
-    assert 'href="/static/css/admin.css?v=5"' in response.text
+    assert 'href="/static/css/admin.css?v=6"' in response.text
     assert 'href="/admin" aria-current="page"' in response.text
     assert "Son siparişler" in response.text
     assert "ORD-17" in response.text
@@ -218,7 +218,19 @@ async def test_product_detail_renders_variant_and_image_management_forms(admin_c
             average_rating=None,
             review_count=0,
         ),
-        variants=[],
+        variants=[
+            SimpleNamespace(
+                variant_id=17,
+                sku="VASE-RED-M",
+                color="Kırmızı",
+                size="M",
+                base_price=Decimal("120.00"),
+                discount_price=None,
+                kdv_rate=Decimal("20.00"),
+                stock=5,
+                is_active=True,
+            )
+        ],
         images=[],
     )
     catalog.categories_get.return_value = SimpleNamespace(categories=[])
@@ -229,6 +241,10 @@ async def test_product_detail_renders_variant_and_image_management_forms(admin_c
     assert response.status_code == 200
     assert "Ürün bilgileri" in response.text
     assert "Varyant ekle" in response.text
+    assert "Varyant kimliği: 17" in response.text
+    assert 'name="variant_id"' in response.text
+    assert 'value="17"' in response.text
+    assert "VASE-RED-M" in response.text
     assert "Görsel ekle" in response.text
 
 
@@ -305,7 +321,7 @@ async def test_customer_is_denied_before_admin_data_load(path, admin_client):
 
     assert response.status_code == 403
     assert "Bu sayfa mağaza yöneticilerine özel" in response.text
-    assert "erişim yetkisine sahip değil" in response.text
+    assert "erişim yetkisine sahip değil" in " ".join(response.text.split())
     assert 'class="access-denied-card"' in response.text
     assert 'class="admin-shell"' not in response.text
     assert 'class="sidebar"' not in response.text
@@ -430,6 +446,10 @@ async def test_category_management_page_renders_category_rows_as_html(admin_clie
     assert "Kategori oluştur" in response.text
     assert "Ev dekorasyonu" in response.text
     assert "Düzenle" in response.text
+    assert 'data-dialog-open="category-editor-3"' in response.text
+    assert 'class="admin-dialog"' in response.text
+    assert 'id="category-editor-3"' in response.text
+    assert 'action="/admin/categories/3"' in response.text
     assert "<table>" in response.text
     assert "&lt;table&gt;" not in response.text
 
@@ -466,6 +486,47 @@ async def test_category_creation_uses_catalog_admin_api(admin_client):
     assert token == "admin-token"
     assert payload.name == "Home decor"
     assert payload.parent_id is None
+
+
+@pytest.mark.asyncio
+async def test_category_delete_error_is_translated_for_admin(admin_client):
+    client, accounts, catalog, _ = admin_client
+    csrf_token = set_admin_session(client, accounts)
+    catalog.categories_delete.side_effect = ConflictException(
+        "Category has subcategories or products attached"
+    )
+
+    response = await client.post(
+        "/admin/categories/3/delete",
+        data={"csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    error = parse_qs(urlsplit(response.headers["location"]).query)["error"][0]
+    assert error == "Alt kategorileri veya ürünleri bulunan kategori silinemez."
+    assert "Category has subcategories" not in error
+
+
+@pytest.mark.asyncio
+async def test_unknown_admin_service_error_uses_turkish_fallback(admin_client):
+    client, accounts, catalog, _ = admin_client
+    csrf_token = set_admin_session(client, accounts)
+    catalog.categories_delete.side_effect = ConflictException(
+        "Database constraint details must not reach the page"
+    )
+
+    response = await client.post(
+        "/admin/categories/3/delete",
+        data={"csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+
+    error = parse_qs(urlsplit(response.headers["location"]).query)["error"][0]
+    assert error == (
+        "Bu işlem mevcut kayıtlar veya sipariş geçmişi nedeniyle tamamlanamıyor."
+    )
+    assert "Database constraint" not in error
 
 
 @pytest.mark.asyncio

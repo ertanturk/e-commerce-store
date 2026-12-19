@@ -267,6 +267,16 @@ h3 {
     background: #293b32;
     color: white;
 }
+.button-secondary {
+    border-color: var(--admin-line);
+    background: white;
+    color: var(--admin-ink);
+}
+.button-secondary:hover {
+    border-color: var(--admin-line);
+    background: #f5f2eb;
+    color: var(--admin-ink);
+}
 .overview-metrics {
     margin-bottom: 22px;
     display: grid;
@@ -1042,8 +1052,7 @@ button.button {
     font-weight: 750;
     cursor: pointer;
 }
-.inline-form,
-.inline-editor {
+.inline-form {
     display: inline;
 }
 .table-actions {
@@ -1052,30 +1061,46 @@ button.button {
     gap: 9px;
     white-space: nowrap;
 }
-.inline-editor {
-    position: relative;
-}
-.inline-editor[open] {
-    z-index: 3;
-}
-.inline-editor > summary {
-    list-style: none;
-}
-.compact-form {
-    width: min(460px, calc(100vw - 48px));
-    margin-top: 8px;
-    padding: 15px;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+.admin-dialog {
+    width: min(620px, calc(100% - 32px));
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    padding: 22px;
+    overflow-y: auto;
     border: 1px solid var(--admin-line);
-    border-radius: 9px;
+    border-radius: 12px;
     background: var(--admin-surface);
-    box-shadow: 0 12px 30px rgb(52 72 61 / 12%);
+    color: var(--admin-ink);
+    box-shadow: 0 20px 60px rgb(31 43 36 / 24%);
 }
-.inline-editor .compact-form {
-    position: absolute;
-    right: 0;
+.admin-dialog::backdrop {
+    background: rgb(22 31 26 / 56%);
+}
+.dialog-heading {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: 16px;
+}
+.dialog-heading h2 {
+    margin-bottom: 0;
+    overflow-wrap: anywhere;
+}
+.dialog-close {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 auto;
+    border: 1px solid var(--admin-line);
+    border-radius: 7px;
+    background: white;
+    color: var(--admin-ink);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+}
+.dialog-form {
+    margin-top: 20px;
 }
 .table-primary,
 .table-secondary {
@@ -1330,9 +1355,11 @@ button.button {
     .chart-grid {
         grid-template-columns: minmax(0, 1fr);
     }
+    .admin-dialog {
+        padding: 17px;
+    }
     .form-grid,
-    .compact-grid,
-    .compact-form {
+    .compact-grid {
         grid-template-columns: minmax(0, 1fr);
     }
     .section-summary {

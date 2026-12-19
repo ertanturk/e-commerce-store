@@ -1,9 +1,29 @@
 <article class="product-card">
-<a class="product-card-link" href="/creations/{{ product.product_id }}" aria-label="{{ product.name }} detaylarını görüntüle">
-<div class="product-image">
-{% if product.primary_image_url %}<img src="{{ product.primary_image_url }}" alt="{{ product.name }}" loading="lazy" width="640" height="800" />
-{% else %}<div class="product-image-fallback"><span aria-hidden="true">✳</span><small>Fotoğraf henüz eklenmedi</small></div>{% endif %}
-</div>
-<div class="product-info"><h3>{{ product.name }}</h3><p class="price">{{ product.starting_price|try_number }} ₺'den başlayan</p></div>
-</a>
+    <a
+        class="product-card-link"
+        href="/creations/{{ product.product_id }}"
+        aria-label="{{ product.name }} detaylarını görüntüle"
+    >
+        <div class="product-image">
+            {% if product.primary_image_url %}<img
+                src="{{ product.primary_image_url }}"
+                alt="{{ product.name }}"
+                loading="lazy"
+                width="640"
+                height="800"
+            />
+            {% else %}
+            <div class="product-image-fallback">
+                <span aria-hidden="true">✳</span
+                ><small>Fotoğraf henüz eklenmedi</small>
+            </div>
+            {% endif %}
+        </div>
+        <div class="product-info">
+            <h3>{{ product.name }}</h3>
+            <p class="price">
+                {{ product.starting_price|try_number }} ₺'den başlayan fiyatlar
+            </p>
+        </div>
+    </a>
 </article>
