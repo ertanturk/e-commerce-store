@@ -20,6 +20,8 @@ class DatabaseSettings(BaseSettings):
     DB_HOST: str = "127.0.0.1"
     DB_PORT: int = Field(default=1433, ge=1, le=65535)
     DB_DRIVER: str = "ODBC Driver 18 for SQL Server"
+    DB_USER: str
+    DB_PASSWORD: SecretStr
 
     MAIN_DB_NAME: str
     TELEMETRY_DB_NAME: str
@@ -37,14 +39,16 @@ class DatabaseSettings(BaseSettings):
     def build_url(self, database_name: str) -> URL:
         return URL.create(
             drivername="mssql+aioodbc",
+            username=self.DB_USER,
+            password=self.DB_PASSWORD.get_secret_value(),
             host=self.DB_HOST,
             port=self.DB_PORT,
             database=database_name,
             query={
                 "driver": self.DB_DRIVER,
                 "ColumnEncryption": "Enabled",
-                "Trusted_Connection": "yes",
                 "TrustServerCertificate": "yes",
+                "Trusted_Connection": "no",
             },
         )
 
