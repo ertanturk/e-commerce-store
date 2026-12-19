@@ -8,6 +8,7 @@ from sqlalchemy import delete, exists, func, literal, or_, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.database.models.main.main_model import (
+    Category,
     Comment,
     OrderItem,
     Product,
@@ -70,7 +71,18 @@ async def list_products(
     )
     conditions = [] if include_inactive else [Product.is_active == true()]
     if category_id is not None:
-        conditions.append(Product.category_id == category_id)
+        category_tree = (
+            select(Category.category_id.label("category_id"))
+            .where(Category.category_id == category_id)
+            .cte(name="category_tree", recursive=True)
+        )
+        category_tree = category_tree.union_all(
+            select(Category.category_id).join(
+                category_tree,
+                Category.parent_id == category_tree.c.category_id,
+            )
+        )
+        conditions.append(Product.category_id.in_(select(category_tree.c.category_id)))
     if search:
         sku_filters = [
             ProductVariant.product_id == Product.product_id,

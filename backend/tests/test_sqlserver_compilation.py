@@ -37,7 +37,7 @@ async def test_product_list_uses_sql_server_bit_comparisons() -> None:
     session.scalar.return_value = 0
     session.execute.return_value = SimpleNamespace(all=list)
 
-    items, total = await list_products(session)
+    items, total = await list_products(session, category_id=8)
 
     assert items == []
     assert total == 0
@@ -51,6 +51,8 @@ async def test_product_list_uses_sql_server_bit_comparisons() -> None:
     ]
     assert all(" IS 1" not in sql for sql in compiled)
     assert all(" = 1" in sql for sql in compiled)
+    assert all("WITH CATEGORY_TREE" in sql for sql in compiled)
+    assert all("UNION ALL" in sql for sql in compiled)
 
 
 def test_tables_with_triggers_disable_implicit_returning() -> None:

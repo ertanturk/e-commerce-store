@@ -21,8 +21,13 @@ from sqlalchemy.exc import IntegrityError
 from src.api.dependencies import get_catalog_service
 from src.api.services import catalog as catalog_module
 from src.api.services.catalog import CatalogService
-from src.database.models.main.main_model import Category, Product
-from src.database.repositories.main import category_repository
+from src.database.models.main.main_model import (
+    Category,
+    Product,
+    ProductImage,
+    ProductVariant,
+)
+from src.database.repositories.main import category_repository, product_repository
 from src.main import app
 from src.schemas.catalog import (
     CategoryListQuery,
@@ -1049,6 +1054,66 @@ async def test_sqlite_category_persistence_with_concurrent_browse_and_write(
     assert initial in ([], ["Persisted"])
     assert inserted_id == 1
     assert await browse() == ["Persisted"]
+
+
+@pytest.mark.asyncio
+async def test_product_listing_includes_nested_category_products(
+    sqlite_engine, sqlite_session_factory
+):
+    tables = (
+        Category.__table__,
+        Product.__table__,
+        ProductVariant.__table__,
+        ProductImage.__table__,
+    )
+    async with sqlite_engine.begin() as connection:
+        for table in tables:
+            await connection.run_sync(table.create)
+
+    categories = [
+        category_record(1, "Parent"),
+        category_record(2, "Child", parent_id=1),
+        category_record(3, "Grandchild", parent_id=2),
+        category_record(4, "Separate"),
+    ]
+    products = [
+        Product(
+            product_id=product_id,
+            category_id=category_id,
+            name=f"Product {product_id}",
+            slug=f"product-{product_id}",
+            description=None,
+            is_active=True,
+            created_at=NOW,
+            updated_at=None,
+        )
+        for product_id, category_id in ((1, 1), (2, 2), (3, 3), (4, 4))
+    ]
+    variants = [
+        ProductVariant(
+            variant_id=product.product_id,
+            product_id=product.product_id,
+            color=None,
+            size=None,
+            base_price=Decimal("10.00"),
+            discount_price=None,
+            kdv_rate=Decimal("20.00"),
+            sku=f"SKU-{product.product_id}",
+            stock=1,
+            is_active=True,
+            created_at=NOW,
+            updated_at=None,
+        )
+        for product in products
+    ]
+
+    async with sqlite_session_factory() as session:
+        session.add_all([*categories, *products, *variants])
+        await session.commit()
+        items, total = await product_repository.list_products(session, category_id=1)
+
+    assert {item[0].product_id for item in items} == {1, 2, 3}
+    assert total == 3
 
 
 @pytest.mark.asyncio
