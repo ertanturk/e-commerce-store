@@ -37,10 +37,15 @@ class DatabaseSettings(BaseSettings):
     LOG_DB_MAX_OVERFLOW: int = Field(default=2, ge=0)
 
     def build_url(self, database_name: str) -> URL:
+        use_windows_auth = not self.DB_USER and not self.DB_PASSWORD
         return URL.create(
             drivername="mssql+aioodbc",
-            username=self.DB_USER,
-            password=self.DB_PASSWORD.get_secret_value(),
+            username=self.DB_USER or None,
+            password=(
+                self.DB_PASSWORD.get_secret_value()
+                if self.DB_USER and self.DB_PASSWORD
+                else None
+            ),
             host=self.DB_HOST,
             port=self.DB_PORT,
             database=database_name,
@@ -48,7 +53,7 @@ class DatabaseSettings(BaseSettings):
                 "driver": self.DB_DRIVER,
                 "ColumnEncryption": "Enabled",
                 "TrustServerCertificate": "yes",
-                "Trusted_Connection": "no",
+                "Trusted_Connection": "yes" if use_windows_auth else "no",
             },
         )
 
