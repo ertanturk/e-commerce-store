@@ -347,7 +347,8 @@ CREATE INDEX IX_Order_PersonId_CreatedAt
 ON [Sales].[Order](person_id, created_at DESC);
 
 CREATE INDEX IX_Order_Status_CreatedAt
-ON [Sales].[Order](status, created_at);
+ON [Sales].[Order](status, created_at DESC)
+INCLUDE (order_number, total_price);
 
 CREATE TABLE [Sales].[OrderItem] (
     order_item_id BIGINT IDENTITY(1,1) NOT NULL,
@@ -389,7 +390,8 @@ CREATE INDEX IX_OrderItem_OrderId
 ON [Sales].[OrderItem](order_id);
 
 CREATE INDEX IX_OrderItem_VariantId
-ON [Sales].[OrderItem](variant_id);
+ON [Sales].[OrderItem](variant_id)
+INCLUDE (quantity, total_price);
 
 CREATE TABLE [Shopping].[CouponUsage] (
     coupon_usage_id BIGINT IDENTITY(1,1) NOT NULL,

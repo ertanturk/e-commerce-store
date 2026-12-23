@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex,nofollow" />
+        <title>Query Optimization</title>
+        <link rel="stylesheet" href="/static/css/database.css?v=2" />
+    </head>
+    <body>
+        <header class="topbar">
+            <nav class="section-nav" aria-label="Database sections">
+                {% for key, label in sections %} {% if section == key %}
+                <a
+                    href="/admin/database?database=main&amp;section={{ key }}"
+                    aria-current="page"
+                    >{{ label }}</a
+                >
+                {% else %}
+                <a href="/admin/database?database=main&amp;section={{ key }}"
+                    >{{ label }}</a
+                >
+                {% endif %} {% endfor %}
+            </nav>
+            <div class="header-controls">
+                <div class="database-target">
+                    <span>Database</span><strong>{{ database_name }}</strong>
+                </div>
+                {% if connected %}
+                <div class="connection connected" role="status">
+                    <span aria-hidden="true"></span>Connected
+                </div>
+                {% else %}
+                <div class="connection disconnected" role="status">
+                    <span aria-hidden="true"></span>Unavailable
+                </div>
+                {% endif %}
+            </div>
+        </header>
+        <main class="optimization-page">
+            <div class="optimization-heading">
+                <div>
+                    <p class="eyebrow">Main database</p>
+                    <h1>Query Optimization</h1>
+                    <p>
+                        Run the same query with and without the selected index,
+                        using the same parameters, then compare SQL Server
+                        logical reads, CPU time, elapsed time, and execution
+                        plans.
+                    </p>
+                </div>
+                <form
+                    class="benchmark-picker"
+                    method="get"
+                    action="/admin/database"
+                >
+                    <input type="hidden" name="section" value="optimization" />
+                    <input type="hidden" name="database" value="main" />
+                    <label for="benchmark">Benchmark test</label>
+                    <select id="benchmark" name="benchmark">
+                        {% for benchmark_id, title, is_available in benchmarks
+                        %} {% if selected_benchmark and
+                        selected_benchmark.benchmark_id == benchmark_id %} {% if
+                        is_available %}
+                        <option value="{{ benchmark_id }}" selected>
+                            {{ title }}
+                        </option>
+                        {% else %}
+                        <option value="{{ benchmark_id }}" selected disabled>
+                            {{ title }} (index unavailable)
+                        </option>
+                        {% endif %} {% elif is_available %}
+                        <option value="{{ benchmark_id }}">{{ title }}</option>
+                        {% else %}
+                        <option value="{{ benchmark_id }}" disabled>
+                            {{ title }} (index unavailable)
+                        </option>
+                        {% endif %} {% endfor %}
+                    </select>
+                    <button type="submit">Select test</button>
+                </form>
+            </div>
+            {% if connection_message %}
+            <p class="notice" role="status">{{ connection_message }}</p>
+            {% endif %} {% if form_error %}
+            <p class="form-error benchmark-error" role="alert">
+                {{ form_error }}
+            </p>
+            {% endif %} {% if selected_benchmark %} {% set benchmark_available =
+            available.get(selected_benchmark.benchmark_id, false) %}
+            <form
+                class="benchmark-form"
+                method="post"
+                action="/admin/database/optimization/run"
+            >
+                <input
+                    type="hidden"
+                    name="csrf_token"
+                    value="{{ csrf_token }}"
+                />
+                <input
+                    type="hidden"
+                    name="benchmark"
+                    value="{{ selected_benchmark.benchmark_id }}"
+                />
+                {% if selected_benchmark.fields %}
+                <section
+                    class="benchmark-parameters"
+                    aria-labelledby="benchmark-parameters-title"
+                >
+                    <h2 id="benchmark-parameters-title">Parameters</h2>
+                    <div class="field-grid">
+                        {% for field in selected_benchmark.fields %}
+                        <div class="field">
+                            <label for="field-{{ field.name }}"
+                                >{{ field.label }}{% if field.required %}
+                                <span aria-label="required">*</span>{% endif
+                                %}</label
+                            >
+                            {% if field.input_type == 'select' %}
+                            <select
+                                id="field-{{ field.name }}"
+                                name="{{ field.name }}"
+                                {%
+                                if
+                                field.required
+                                %}required{%
+                                endif
+                                %}
+                            >
+                                {% set selected_value = values.get(field.name,
+                                field.default) %} {% for option, label in
+                                field.options %} {% if selected_value == option
+                                %}
+                                <option value="{{ option }}" selected>
+                                    {{ label }}
+                                </option>
+                                {% else %}
+                                <option value="{{ option }}">
+                                    {{ label }}
+                                </option>
+                                {% endif %} {% endfor %}
+                            </select>
+                            {% elif field.input_type == 'number' %}
+                            <input
+                                id="field-{{ field.name }}"
+                                name="{{ field.name }}"
+                                type="number"
+                                value="{{ values.get(field.name, field.default) or '' }}"
+                                {%
+                                if
+                                field.required
+                                %}required{%
+                                endif
+                                %}
+                                min="1"
+                                step="1"
+                            />
+                            {% elif field.input_type == 'datetime-local' %}
+                            <input
+                                id="field-{{ field.name }}"
+                                name="{{ field.name }}"
+                                type="datetime-local"
+                                value="{{ values.get(field.name, field.default) or '' }}"
+                                step="1"
+                            />
+                            {% else %}
+                            <input
+                                id="field-{{ field.name }}"
+                                name="{{ field.name }}"
+                                type="{{ field.input_type }}"
+                                value="{{ values.get(field.name, field.default) or '' }}"
+                                {%
+                                if
+                                field.required
+                                %}required{%
+                                endif
+                                %}
+                            />
+                            {% endif %} {% if field.help_text %}<small
+                                class="help"
+                                >{{ field.help_text }}</small
+                            >{% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </section>
+                {% endif %}
+                <div class="benchmark-columns">
+                    <section
+                        class="benchmark-panel benchmark-without"
+                        aria-labelledby="without-index-title"
+                    >
+                        <div class="benchmark-panel-heading">
+                            <p class="eyebrow">Baseline</p>
+                            <h2 id="without-index-title">Without index</h2>
+                            <p>
+                                The selected index is disabled only for this
+                                query run, then rebuilt and verified.
+                            </p>
+                        </div>
+                        <div class="benchmark-sql">
+                            <h3>Executed query</h3>
+                            <pre><code>{{ selected_benchmark.query_sql }}</code></pre>
+                        </div>
+                        {% if left_result %}
+                        <div
+                            class="benchmark-result status-{{ left_result.status }}"
+                            role="status"
+                        >
+                            <strong>{{ left_result.status | upper }}</strong>
+                            <p>{{ left_result.message }}</p>
+                            {% if not left_result.index_restored %}
+                            <p class="critical-warning">
+                                Index restore is not verified.
+                            </p>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                        <div class="benchmark-metrics">
+                            <div class="metric-card">
+                                <span>Logical reads</span
+                                ><strong
+                                    >{% if left_result and
+                                    left_result.metrics.logical_reads is not
+                                    none %}{{ left_result.metrics.logical_reads
+                                    }}{% else %}--{% endif %}</strong
+                                >
+                            </div>
+                            <div class="metric-card">
+                                <span>CPU time</span
+                                ><strong
+                                    >{% if left_result and
+                                    left_result.metrics.cpu_ms is not none %}{{
+                                    left_result.metrics.cpu_ms }} ms{% else
+                                    %}--{% endif %}</strong
+                                >
+                            </div>
+                            <div class="metric-card">
+                                <span>Elapsed</span
+                                ><strong
+                                    >{% if left_result and
+                                    left_result.metrics.elapsed_ms is not none
+                                    %}{{ left_result.metrics.elapsed_ms }} ms{%
+                                    else %}--{% endif %}</strong
+                                >
+                            </div>
+                        </div>
+                        {% if left_result %}
+                        <p class="result-meta">
+                            {{ left_result.rows_returned }} row(s) returned;
+                            request time {{ left_result.execution_ms }} ms.
+                        </p>
+                        {% endif %}
+                        <div class="benchmark-plan">
+                            <h3>Execution plan</h3>
+                            {% if left_result and left_result.plan %}
+                            <div class="table-wrap">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>Physical / logical operator</th>
+                                            <th>Object / index</th>
+                                            <th>Estimated rows</th>
+                                            <th>Actual rows</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for operator in left_result.plan %}
+                                        <tr>
+                                            <td>
+                                                {{ operator.physical_op }}<br /><span
+                                                    class="muted"
+                                                    >{{ operator.logical_op
+                                                    }}</span
+                                                >
+                                            </td>
+                                            <td>
+                                                {{ operator.object or '--' }}<br /><span
+                                                    class="muted"
+                                                    >{{ operator.index or '--'
+                                                    }}</span
+                                                >
+                                            </td>
+                                            <td>
+                                                {{ operator.estimated_rows if
+                                                operator.estimated_rows is not
+                                                none else '--' }}
+                                            </td>
+                                            <td>
+                                                {{ operator.actual_rows if
+                                                operator.actual_rows is not none
+                                                else '--' }}
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% else %}
+                            <p class="empty">
+                                Run the comparison to capture an execution plan.
+                            </p>
+                            {% endif %}
+                        </div>
+                    </section>
+                    <section
+                        class="benchmark-index"
+                        aria-labelledby="index-definition-title"
+                    >
+                        <p class="eyebrow">Selected index</p>
+                        <h2 id="index-definition-title">
+                            {{ selected_benchmark.index_name }}
+                        </h2>
+                        <p>{{ selected_benchmark.description }}</p>
+                        <h3>Index SQL</h3>
+                        <pre><code>{{ selected_benchmark.index_sql }}</code></pre>
+                        {% if benchmark_available %}
+                        <p class="index-state">
+                            Index exists, is enabled, and matches the expected
+                            definition.
+                        </p>
+                        {% else %}
+                        <p class="index-state">
+                            Index is missing, disabled, or differs from the
+                            expected definition.
+                        </p>
+                        {% endif %}
+                        <p class="index-size">
+                            Current index size: {% set size =
+                            index_sizes.get(selected_benchmark.benchmark_id)
+                            %}{% if size is not none %}{{ '%.2f' | format(size /
+                            1048576) }} MiB ({{ size }} bytes){% else
+                            %}unavailable{% endif %}
+                        </p>
+                    </section>
+                    <section
+                        class="benchmark-panel benchmark-with"
+                        aria-labelledby="with-index-title"
+                    >
+                        <div class="benchmark-panel-heading">
+                            <p class="eyebrow">Indexed</p>
+                            <h2 id="with-index-title">With index</h2>
+                            <p>
+                                The same SQL runs after the index has been
+                                rebuilt and verified.
+                            </p>
+                        </div>
+                        <div class="benchmark-sql">
+                            <h3>Executed query</h3>
+                            <pre><code>{{ selected_benchmark.query_sql }}</code></pre>
+                        </div>
+                        {% if right_result %}
+                        <div
+                            class="benchmark-result status-{{ right_result.status }}"
+                            role="status"
+                        >
+                            <strong>{{ right_result.status | upper }}</strong>
+                            <p>{{ right_result.message }}</p>
+                        </div>
+                        {% endif %}
+                        <div class="benchmark-metrics">
+                            <div class="metric-card">
+                                <span>Logical reads</span
+                                ><strong
+                                    >{% if right_result and
+                                    right_result.metrics.logical_reads is not
+                                    none %}{{ right_result.metrics.logical_reads
+                                    }}{% else %}--{% endif %}</strong
+                                >
+                            </div>
+                            <div class="metric-card">
+                                <span>CPU time</span
+                                ><strong
+                                    >{% if right_result and
+                                    right_result.metrics.cpu_ms is not none %}{{
+                                    right_result.metrics.cpu_ms }} ms{% else
+                                    %}--{% endif %}</strong
+                                >
+                            </div>
+                            <div class="metric-card">
+                                <span>Elapsed</span
+                                ><strong
+                                    >{% if right_result and
+                                    right_result.metrics.elapsed_ms is not none
+                                    %}{{ right_result.metrics.elapsed_ms }} ms{%
+                                    else %}--{% endif %}</strong
+                                >
+                            </div>
+                        </div>
+                        {% if right_result %}
+                        <p class="result-meta">
+                            {{ right_result.rows_returned }} row(s) returned;
+                            request time {{ right_result.execution_ms }} ms.
+                        </p>
+                        {% endif %}
+                        <div class="benchmark-plan">
+                            <h3>Execution plan</h3>
+                            {% if right_result and right_result.plan %}
+                            <div class="table-wrap">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>Physical / logical operator</th>
+                                            <th>Object / index</th>
+                                            <th>Estimated rows</th>
+                                            <th>Actual rows</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for operator in right_result.plan %}
+                                        <tr>
+                                            <td>
+                                                {{ operator.physical_op }}<br /><span
+                                                    class="muted"
+                                                    >{{ operator.logical_op
+                                                    }}</span
+                                                >
+                                            </td>
+                                            <td>
+                                                {{ operator.object or '--' }}<br /><span
+                                                    class="muted"
+                                                    >{{ operator.index or '--'
+                                                    }}</span
+                                                >
+                                            </td>
+                                            <td>
+                                                {{ operator.estimated_rows if
+                                                operator.estimated_rows is not
+                                                none else '--' }}
+                                            </td>
+                                            <td>
+                                                {{ operator.actual_rows if
+                                                operator.actual_rows is not none
+                                                else '--' }}
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% else %}
+                            <p class="empty">
+                                The indexed side runs after the baseline
+                                restores the index.
+                            </p>
+                            {% endif %}
+                        </div>
+                    </section>
+                </div>
+                <div class="benchmark-actions">
+                    <p class="benchmark-note">
+                        The two queries run sequentially with identical
+                        parameters. The index is rebuilt and verified before the
+                        indexed query runs. Do not run during production
+                        workload.
+                    </p>
+
+                    {% if connected and benchmark_available %}
+                    <button
+                        class="run-button"
+                        type="submit"
+                        name="mode"
+                        value="compare"
+                    >
+                        Run comparison
+                    </button>
+                    {% else %}
+                    <button
+                        class="run-button"
+                        type="submit"
+                        name="mode"
+                        value="compare"
+                        disabled
+                    >
+                        Run comparison
+                    </button>
+                    {% endif %}
+                </div>
+                <section
+                    class="benchmark-comparison"
+                    aria-labelledby="comparison-title"
+                >
+                    <h2 id="comparison-title">Query comparison</h2>
+                    {% if comparison %}
+                    <p
+                        class="comparison-legend"
+                        aria-label="Comparison color legend"
+                    >
+                        <span class="comparison-positive"
+                            >Green: improvement with index</span
+                        >
+                        <span class="comparison-negative"
+                            >Red: regression with index</span
+                        >
+                        <span class="comparison-neutral">Gray: no change</span>
+                    </p>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Metric</th>
+                                    <th scope="col">Without index</th>
+                                    <th scope="col">With index</th>
+                                    <th scope="col">
+                                        Difference (without - with)
+                                    </th>
+                                    <th scope="col">Reduction</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in comparison %}
+                                <tr>
+                                    <th scope="row">{{ row.label }}</th>
+                                    <td>
+                                        {{ row.without_index if
+                                        row.without_index is not none else '--'
+                                        }}
+                                    </td>
+                                    <td
+                                        class="{% if row.saved is not none and row.saved > 0 %}comparison-positive{% elif row.saved is not none and row.saved < 0 %}comparison-negative{% else %}comparison-neutral{% endif %}"
+                                    >
+                                        {{ row.with_index if row.with_index is
+                                        not none else '--' }}
+                                    </td>
+                                    <td
+                                        class="{% if row.saved is not none and row.saved > 0 %}comparison-positive{% elif row.saved is not none and row.saved < 0 %}comparison-negative{% else %}comparison-neutral{% endif %}"
+                                    >
+                                        {{ row.saved if row.saved is not none
+                                        else '--' }}
+                                    </td>
+                                    <td
+                                        class="{% if row.saved is not none and row.saved > 0 %}comparison-positive{% elif row.saved is not none and row.saved < 0 %}comparison-negative{% else %}comparison-neutral{% endif %}"
+                                    >
+                                        {% if row.percentage is not none %}{{
+                                        row.percentage }}%{% else %}--{% endif
+                                        %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="empty">
+                        Run the comparison to see both results with the same
+                        parameters.
+                    </p>
+                    {% endif %}
+                </section>
+            </form>
+            {% else %}
+            <p class="empty">No benchmark definition is available.</p>
+            {% endif %}
+        </main>
+    </body>
+</html>

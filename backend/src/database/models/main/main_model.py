@@ -631,7 +631,12 @@ class Order(Base):
             "person_id",
             text("created_at DESC"),
         ),
-        Index("IX_Order_Status_CreatedAt", "status", "created_at"),
+        Index(
+            "IX_Order_Status_CreatedAt",
+            "status",
+            text("created_at DESC"),
+            mssql_include=["order_number", "total_price"],
+        ),
         {"schema": "Sales", "implicit_returning": False},
     )
 
@@ -696,7 +701,11 @@ class OrderItem(Base):
             name="CHK_OrderItem_TotalKdv",
         ),
         Index("IX_OrderItem_OrderId", "order_id"),
-        Index("IX_OrderItem_VariantId", "variant_id"),
+        Index(
+            "IX_OrderItem_VariantId",
+            "variant_id",
+            mssql_include=["quantity", "total_price"],
+        ),
         {"schema": "Sales"},
     )
 

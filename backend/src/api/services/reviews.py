@@ -139,11 +139,29 @@ class ReviewsService:
             )
             if variant_exists is None:
                 raise NotFoundException("Product variant not found")
-            if payload.order_item_id is not None:
+            order_item_id = payload.order_item_id
+            if order_item_id is None:
                 order_item = await self.main_database.scalar(
                     select(OrderItem)
                     .join(Order, Order.order_id == OrderItem.order_id)
-                    .where(OrderItem.order_item_id == payload.order_item_id)
+                    .where(
+                        OrderItem.variant_id == payload.variant_id,
+                        Order.person_id == person.person_id,
+                        Order.status == "Delivered",
+                    )
+                    .order_by(Order.created_at.desc(), OrderItem.order_item_id.desc())
+                    .limit(1)
+                )
+                if order_item is None:
+                    raise ConflictException(
+                        "A delivered purchase is required to review this product."
+                    )
+                order_item_id = order_item.order_item_id
+            else:
+                order_item = await self.main_database.scalar(
+                    select(OrderItem)
+                    .join(Order, Order.order_id == OrderItem.order_id)
+                    .where(OrderItem.order_item_id == order_item_id)
                 )
                 if order_item is None:
                     raise NotFoundException("Order item not found")
@@ -168,7 +186,7 @@ class ReviewsService:
                 Comment(
                     person_id=person.person_id,
                     variant_id=payload.variant_id,
-                    order_item_id=payload.order_item_id,
+                    order_item_id=order_item_id,
                     rating=payload.rating,
                     text=payload.text,
                     status="Pending",

@@ -24,5 +24,6 @@ CREATE TABLE Audit.AuditLog (
 );
 
 CREATE INDEX IX_AuditLog_Table_Record
-ON Audit.AuditLog (table_name, record_id, changed_at DESC);
+ON Audit.AuditLog (table_name, record_id, changed_at DESC, audit_id DESC)
+INCLUDE (operation)
 GO

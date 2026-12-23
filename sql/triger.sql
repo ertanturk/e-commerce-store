@@ -123,6 +123,20 @@ BEGIN
 END;
 GO
 
+CREATE OR ALTER TRIGGER Account.TRG_Person_SoftDelete
+ON Account.Person
+INSTEAD OF DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    UPDATE p
+    SET status = 'Deleted', updated_at = SYSUTCDATETIME()
+    FROM Account.Person AS p
+    INNER JOIN deleted AS d ON d.person_id = p.person_id;
+END;
+GO
+
 CREATE OR ALTER TRIGGER Shopping.TRG_Coupon_Audit
 ON Shopping.Coupon
 AFTER INSERT, UPDATE, DELETE

@@ -268,7 +268,8 @@ async def product_detail(
     catalog_service: CatalogServiceDep,
     reviews_service: ReviewsServiceDep,
     review_submitted: bool = False,
-    review_error: Literal["invalid", "duplicate", "failed"] | None = None,
+    review_error: Literal["invalid", "duplicate", "purchase_required", "failed"]
+    | None = None,
 ) -> HTMLResponse:
     """Render a product using the API's numeric product identifier."""
     try:

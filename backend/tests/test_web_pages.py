@@ -497,6 +497,52 @@ async def test_duplicate_review_submission_shows_actionable_message(
 
 
 @pytest.mark.asyncio
+async def test_review_without_delivered_purchase_shows_purchase_requirement(
+    client, catalog_service, reviews_service
+):
+    csrf_token = _set_review_auth(client)
+    variant = SimpleNamespace(
+        variant_id=31,
+        color="Krem",
+        size=None,
+        stock=1,
+        is_active=True,
+        base_price=Decimal("1250.50"),
+        discount_price=None,
+    )
+    catalog_service.products_detail_get.return_value = SimpleNamespace(
+        product=SimpleNamespace(
+            product_id=9,
+            name="El emeği obje",
+            description=None,
+            average_rating=None,
+            review_count=0,
+        ),
+        variants=[variant],
+        images=[],
+    )
+    reviews_service.create.side_effect = ConflictException(
+        "A delivered purchase is required to review this product."
+    )
+
+    response = await client.post(
+        "/creations/9/reviews",
+        data={
+            "csrf_token": csrf_token,
+            "variant_id": "31",
+            "rating": "5",
+            "text": "Çok güzel ürün",
+        },
+        headers={"origin": "http://testserver"},
+    )
+
+    assert response.status_code == 303
+    assert "review_error=purchase_required" in response.headers["location"]
+    page = await client.get("/creations/9?review_error=purchase_required")
+    assert "teslim edilmiş bir siparişte bulunması gerekir" in page.text
+
+
+@pytest.mark.asyncio
 async def test_review_submission_requires_valid_csrf_and_same_origin(
     client, catalog_service, reviews_service
 ):

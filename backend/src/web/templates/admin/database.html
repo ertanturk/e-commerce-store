@@ -1,0 +1,217 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Database Demonstration</title>
+    <link rel="stylesheet" href="/static/css/database.css?v=2" />
+</head>
+<body>
+<header class="topbar">
+    <nav class="section-nav" aria-label="Database sections">
+        {% for key, label in sections %}
+        {% if section == key %}
+        <a href="/admin/database?database={{ database_key }}&amp;section={{ key }}" aria-current="page">{{ label }}</a>
+        {% else %}
+        <a href="/admin/database?database={{ database_key }}&amp;section={{ key }}">{{ label }}</a>
+        {% endif %}
+        {% endfor %}
+    </nav>
+    <div class="header-controls">
+        <form class="database-picker" method="get" action="/admin/database">
+            <input type="hidden" name="section" value="{{ section }}" />
+            <label for="database">Database</label>
+            <select id="database" name="database">
+                {% for key, name in database_options %}
+                {% if key == database_key %}
+                <option value="{{ key }}" selected>{{ name }}</option>
+                {% else %}
+                <option value="{{ key }}">{{ name }}</option>
+                {% endif %}
+                {% endfor %}
+            </select>
+            <button type="submit">Select</button>
+        </form>
+        {% if connected %}
+        <div class="connection connected" role="status"><span aria-hidden="true"></span>Connected</div>
+        {% else %}
+        <div class="connection disconnected" role="status"><span aria-hidden="true"></span>Unavailable</div>
+        {% endif %}
+    </div>
+</header>
+<main>
+    {% if connection_message %}<p class="notice" role="status">{{ connection_message }}</p>{% endif %}
+    <div class="workspace">
+        <aside class="job-panel" aria-label="{{ section_label }} jobs">
+            <h1>{{ section_label }}</h1>
+            {% if jobs %}
+            <ul class="job-list">
+                {% for item in jobs %}
+                {% if selected_job and selected_job.job_id == item.job_id %}
+                <li><a href="/admin/database?database={{ database_key }}&amp;section={{ section }}&amp;job={{ item.job_id }}" aria-current="page"><strong>{{ item.title }}</strong><span>{{ item.description }}</span></a></li>
+                {% else %}
+                <li><a href="/admin/database?database={{ database_key }}&amp;section={{ section }}&amp;job={{ item.job_id }}"><strong>{{ item.title }}</strong><span>{{ item.description }}</span></a></li>
+                {% endif %}
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="empty">No jobs are available for this database and section.</p>
+            {% endif %}
+        </aside>
+        <section class="operation-panel" aria-label="Selected operation">
+            {% if selected_job %}
+            <div class="job-heading">
+                <p class="eyebrow">{{ section_label }}</p>
+                <h2>{{ selected_job.title }}</h2>
+                <p>{{ selected_job.description }}</p>
+            </div>
+            {% if selected_job.table %}
+            <div class="target-info"><strong>Target</strong><span>{{ database_name }} | {{ selected_job.table }}</span><span>{{ selected_job.intended_operation }}</span></div>
+            {% endif %}
+            <div class="code-block">
+                <h3>SQLAlchemy Operation</h3>
+                <pre><code>{{ selected_job.operation }}</code></pre>
+                <p>Source: <code>{{ selected_job.source }}</code></p>
+            </div>
+            <form method="post" action="/admin/database/run" class="job-form">
+                <input type="hidden" name="database" value="{{ database_key }}" />
+                <input type="hidden" name="section" value="{{ section }}" />
+                <input type="hidden" name="job" value="{{ selected_job.job_id }}" />
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                {% if selected_job.fields %}
+                <h3>Parameters</h3>
+                {% if section == 'triggers' %}
+                {% if trigger_examples %}
+                <p class="trigger-example-note">Example values were loaded from existing records that meet this trigger test's prerequisites. You can review or change them before running.</p>
+                {% else %}
+                <p class="trigger-example-note">No eligible example records were found. This test needs existing records that meet the conditions described by its fields.</p>
+                {% endif %}
+                {% endif %}
+                <div class="field-grid">
+                    {% for field in selected_job.fields %}
+                    {% if field.input_type == 'checkbox' %}
+                    <div class="field checkbox-field">
+                        <label>
+                            {% if values.get(field.name) and field.required %}
+                            <input type="checkbox" name="{{ field.name }}" value="yes" checked required />
+                            {% elif values.get(field.name) %}
+                            <input type="checkbox" name="{{ field.name }}" value="yes" checked />
+                            {% elif field.required %}
+                            <input type="checkbox" name="{{ field.name }}" value="yes" required />
+                            {% else %}
+                            <input type="checkbox" name="{{ field.name }}" value="yes" />
+                            {% endif %}
+                            {{ field.help_text }}
+                        </label>
+                    </div>
+                    {% else %}
+                    <div class="field">
+                        <label for="field-{{ field.name }}">{{ field.label }}{% if field.required %} <span aria-label="required">*</span>{% else %} <small>(optional)</small>{% endif %}</label>
+                        {% set field_value = values.get(field.name, trigger_examples.get(field.name, field.default)) %}
+                        {% if field.input_type == 'select' %}
+                        {% if field.required %}
+                        <select id="field-{{ field.name }}" name="{{ field.name }}" required>
+                        {% else %}
+                        <select id="field-{{ field.name }}" name="{{ field.name }}">
+                        {% endif %}
+                            {% set selected_value = field_value %}
+                            {% for option, label in field.options %}
+                            {% if selected_value == option %}
+                            <option value="{{ option }}" selected>{{ label }}</option>
+                            {% else %}
+                            <option value="{{ option }}">{{ label }}</option>
+                            {% endif %}
+                            {% endfor %}
+                        </select>
+                        {% elif field.input_type == 'number' %}
+                        {% set required_attr = 'required' if field.required else '' %}
+                        {% if field.name == 'stock' %}
+                        <input id="field-{{ field.name }}" name="{{ field.name }}" type="number" value="{{ field_value or '' }}" {{ required_attr }} min="0" step="1" />
+                        {% elif field.name == 'refund_amount' %}
+                        <input id="field-{{ field.name }}" name="{{ field.name }}" type="number" value="{{ field_value or '' }}" {{ required_attr }} min="0.01" step="0.01" />
+                        {% else %}
+                        <input id="field-{{ field.name }}" name="{{ field.name }}" type="number" value="{{ field_value or '' }}" {{ required_attr }} min="1" step="1" />
+                        {% endif %}
+                        {% elif field.input_type == 'datetime-local' %}
+                        <input id="field-{{ field.name }}" name="{{ field.name }}" type="datetime-local" value="{{ field_value or '' }}" step="1" />
+                        {% else %}
+                        {% if field.required %}
+                        <input id="field-{{ field.name }}" name="{{ field.name }}" type="{{ field.input_type }}" value="{{ field_value or '' }}" required />
+                        {% else %}
+                        <input id="field-{{ field.name }}" name="{{ field.name }}" type="{{ field.input_type }}" value="{{ field_value or '' }}" />
+                        {% endif %}
+                        {% endif %}
+                        {% if field.help_text %}<small class="help">{{ field.help_text }}</small>{% endif %}
+                    </div>
+                    {% endif %}
+                    {% endfor %}
+                </div>
+                {% endif %}
+                {% if selected_job.persistent %}
+                <div class="persistent-warning" role="note">
+                    <strong>This operation persists data.</strong>
+                    <p>It creates an inactive coupon in {{ database_name }}. The coupon remains until manually removed; no automatic cleanup is performed. The insert is committed only after the real audit row is found.</p>
+                </div>
+                {% elif section == 'triggers' %}
+                <p class="rollback-note">Trigger test DML is enclosed in a transaction and always rolled back. It will not commit a change.</p>
+                {% endif %}
+                {% if form_error %}<p class="form-error" role="alert">{{ form_error }}</p>{% endif %}
+                {% if selected_job.job_id in committable_jobs %}
+                <button class="run-button" type="submit" name="mode" value="rollback">Run with rollback</button>
+                <button class="run-button commit-button" type="submit" name="mode" value="commit" formnovalidate>Commit changes</button>
+                {% else %}
+                <button class="run-button" type="submit" name="mode" value="rollback">Run</button>
+                {% endif %}
+            </form>
+            <div class="code-block raw-sql">
+                <h3>Executed Raw SQL</h3>
+                <p>Bound values are shown separately; sensitive values are masked.</p>
+                {% if result and result.statements %}
+                {% for statement in result.statements %}
+                <pre><code>{{ statement.sql }}</code></pre>
+                <h4>Bound parameters{% if statement.executemany %} (batch){% endif %}</h4>
+                <pre><code>{{ statement.parameters | tojson(indent=2) }}</code></pre>
+                {% endfor %}
+                {% else %}
+                <p>SQL is captured from the SQLAlchemy execution layer after you run the job. No preview is shown.</p>
+                {% endif %}
+            </div>
+            {% else %}
+            <div class="empty-state"><h2>Select a job</h2><p>Jobs are listed only when they apply to the selected database. Procedures and triggers are checked against SQL Server metadata.</p></div>
+            {% endif %}
+        </section>
+        <aside class="results-panel" aria-label="Execution results">
+            <h2>Results</h2>
+            {% if result %}
+            <div class="result-status status-{{ result.status }}" role="status">
+                <strong>{% if result.status == 'expected' %}PASS{% elif result.status == 'fail' %}FAIL{% else %}{{ result.status | upper }}{% endif %}</strong>
+                <p>{{ result.message }}</p>
+            </div>
+            {% if result.execution_ms is defined %}<p class="result-meta">Execution time: {{ result.execution_ms }} ms</p>{% endif %}
+            {% if result.error_number is defined and result.error_number is not none %}
+            <div class="database-error"><strong>SQL Server error {{ result.error_number }}</strong><p>{{ result.error_message }}</p></div>
+            {% endif %}
+            {% if result.rows_affected is defined and result.rows_affected is not none %}<p class="result-meta">Rows affected: {{ result.rows_affected }}</p>{% endif %}
+            {% if result.total is defined and result.total is not none %}<p class="result-meta">{{ result.rows | length }} row(s) shown{% if result.total > result.rows | length %}; more results exist or the result is capped at 20{% endif %}.</p>{% endif %}
+            {% if result.extra is defined and result.extra.coupon_id %}<p class="result-meta">Created inactive test coupon {{ result.extra.coupon_code }} (ID {{ result.extra.coupon_id }}); it remains in the database.</p>{% endif %}
+            {% if result.rows %}
+            <div class="table-wrap"><table>
+                <thead><tr>{% for column in result.rows[0].keys() %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
+                <tbody>
+                    {% for row in result.rows %}
+                    <tr>{% for value in row.values() %}<td>{% if value is none %}<span class="muted">NULL</span>{% elif value is mapping or (value is sequence and value is not string) %}<pre>{{ value | tojson(indent=2) }}</pre>{% else %}{{ value }}{% endif %}</td>{% endfor %}</tr>
+                    {% endfor %}
+                </tbody>
+            </table></div>
+            {% elif result.total is defined and result.total == 0 %}
+            <p class="empty">The query succeeded and returned no matching rows.</p>
+            {% endif %}
+            {% else %}
+            <p class="empty">Run the selected job to see its real result or database error.</p>
+            {% endif %}
+        </aside>
+    </div>
+</main>
+</body>
+</html>

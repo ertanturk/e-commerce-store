@@ -331,7 +331,9 @@ async def product_review_create(
         if exc.status_code >= 500:
             logger.exception("Review service returned a server error")
         error = (
-            "duplicate"
+            "purchase_required"
+            if exc.detail == "A delivered purchase is required to review this product."
+            else "duplicate"
             if exc.status_code == 409
             else "failed"
             if exc.status_code >= 500

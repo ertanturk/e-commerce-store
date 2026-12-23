@@ -225,13 +225,16 @@ async def test_list_repository_failure_becomes_internal_error(
 
 
 @pytest.mark.asyncio
-async def test_create_stores_pending_review_without_purchase_reference(
+async def test_create_automatically_links_matching_delivered_purchase(
     service: ReviewsService,
     repo_mocks: dict[str, AsyncMock],
     person: SimpleNamespace,
 ) -> None:
     _auth(repo_mocks, person)
-    service.main_database.scalar = AsyncMock(return_value=8)  # type: ignore[attr-defined]
+    order_item = SimpleNamespace(order_item_id=91, variant_id=8, order_id=12)
+    service.main_database.scalar = AsyncMock(  # type: ignore[attr-defined]
+        side_effect=[8, order_item]
+    )
 
     async def create_record(_session: object, comment: Comment) -> Comment:
         comment.comment_id = 21
@@ -239,16 +242,34 @@ async def test_create_stores_pending_review_without_purchase_reference(
         return comment
 
     repo_mocks["create_comment"].side_effect = create_record
-
     response = await service.create(
         "valid", CreateCommentRequest(variant_id=8, rating=4, text="Good")
     )
 
     assert response.comment.person_id == person.person_id
+    assert response.comment.order_item_id == 91
     assert response.comment.status == "Pending"
     assert response.comment.rating == 4
     repo_mocks["create_comment"].assert_awaited_once()
     service.main_database.commit.assert_awaited_once()  # type: ignore[attr-defined]
+
+
+@pytest.mark.asyncio
+async def test_create_rejects_review_without_delivered_purchase(
+    service: ReviewsService,
+    repo_mocks: dict[str, AsyncMock],
+    person: SimpleNamespace,
+) -> None:
+    _auth(repo_mocks, person)
+    service.main_database.scalar = AsyncMock(  # type: ignore[attr-defined]
+        side_effect=[8, None]
+    )
+
+    with pytest.raises(ConflictException, match="delivered purchase is required"):
+        await service.create("valid", CreateCommentRequest(variant_id=8, rating=5))
+
+    repo_mocks["create_comment"].assert_not_awaited()
+    service.main_database.rollback.assert_awaited_once()  # type: ignore[attr-defined]
 
 
 @pytest.mark.asyncio
@@ -344,7 +365,10 @@ async def test_create_converts_duplicate_integrity_failure_to_conflict(
     person: SimpleNamespace,
 ) -> None:
     _auth(repo_mocks, person)
-    service.main_database.scalar = AsyncMock(return_value=8)  # type: ignore[attr-defined]
+    order_item = SimpleNamespace(order_item_id=91, variant_id=8, order_id=12)
+    service.main_database.scalar = AsyncMock(  # type: ignore[attr-defined]
+        side_effect=[8, order_item]
+    )
     repo_mocks["create_comment"].side_effect = IntegrityError("insert", {}, Exception())
 
     with pytest.raises(ConflictException, match="Review already exists"):

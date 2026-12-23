@@ -24,6 +24,7 @@ from .web.routes.accounts import router as web_accounts_router
 from .web.routes.admin import router as web_admin_router
 from .web.routes.authentication import router as web_auth_router
 from .web.routes.checkout import router as web_checkout_router
+from .web.routes.database import router as web_database_router
 from .web.routes.pages import router as web_router
 from .web.routes.shopping import router as web_shopping_router
 
@@ -55,6 +56,7 @@ main_router.include_router(web_accounts_router)
 main_router.include_router(web_shopping_router)
 main_router.include_router(web_checkout_router)
 main_router.include_router(web_admin_router)
+main_router.include_router(web_database_router)
 
 
 @main_router.get("/health", tags=["Health"], summary="Check API liveness")
