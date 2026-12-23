@@ -24,7 +24,7 @@
 - **Roles:** `Customer` and `Admin` (derived from `Person.role`).
 - **Timestamps:** All date-time fields are returned in ISO-8601 UTC format (`YYYY-MM-DDTHH:MM:SSZ`).
 - **Pagination:** List endpoints accept `?page=1&limit=20` (`page >= 1`, `1 <= limit <= 100`) and return a `pagination` metadata object (`page`, `limit`, `total_items`, `total_pages`).
-- **Security:** `Person.password_hash`, `Token.token_hash`, and `Verification.code_hash` are never returned in any response. `eArchive.tc_no` is decrypted transparently via SQL Server Always Encrypted (AES-256) only for the owning user.
+- **Sensitive fields:** `Person.password_hash`, `Token.token_hash`, and `Verification.code_hash` are never returned in any response. This demo returns the owning user's `eArchive.tc_no` as plaintext; do not use real identifiers in production.
 - **Session Header (`X-Session-Token`):** When a visitor enters the site, the frontend initializes a session via `POST /telemetry/sessions` and attaches `X-Session-Token: <session_token>` on subsequent telemetry calls (as well as `/auth/login` and `/auth/register` for session stitching and `/auth/logout` to end the active session).
 - **Optional Auth:** Ingestion endpoints (`POST /telemetry/sessions`, `POST /telemetry/events`) accept requests both with `Authorization: Bearer <access_token>` (resolving person_id from Token) and without a token (recording `person_id = null`). Successful register, login, and logout calls record their matching auth event when an active `X-Session-Token` is supplied; logout also ends that session.
 
@@ -554,7 +554,7 @@
 - **Request Payload:** None
 
 - **Database Side Effects & Validation Flow:**
-    1. Fetches the 0..1 `eArchive` record for `person_id` (`tc_no` is decrypted via SQL Server Always Encrypted).
+    1. Fetches the 0..1 `eArchive` record for `person_id`.
 
 - **Success Response (`200`):**
 
@@ -591,7 +591,7 @@
 
 - **Database Side Effects & Validation Flow:**
     1. Enforces conditional `Individual` vs. `Company` nullability rules.
-    2. Upserts the single `eArchive` row for `person_id` (`UNIQUE (person_id)`). `tc_no` is encrypted in transit and at rest via Always Encrypted (AES-256).
+    2. Upserts the single `eArchive` row for `person_id` (`UNIQUE (person_id)`). `tc_no` is stored as plaintext in the demo database.
 
 - **Success Response (`200`):**
 
@@ -1746,14 +1746,14 @@
 
 - **Database Side Effects & Validation Flow (Single Atomic Transaction):**
     1. Loads `CartItem`s for `person_id`; fails with `409` if cart is empty.
-    2. Loads `shipping_address_id` and the user's `eArchive` profile to serialize immutable JSON strings for `shipping_address_snapshot` and `billing_snapshot` (fails with `409` if `eArchive` billing profile is missing). `tc_no` is excluded from the JSON and copied to `[Order].billing_tc_no`, whose destination column uses the same SQL Server Always Encrypted settings as `eArchive.tc_no`; the ODBC driver encrypts the bound value.
+    2. Loads `shipping_address_id` and the user's `eArchive` profile to serialize immutable JSON strings for `shipping_address_snapshot` and `billing_snapshot` (fails with `409` if `eArchive` billing profile is missing). `tc_no` is excluded from the JSON and copied to the separate plaintext `[Order].billing_tc_no` column.
     3. For each item, atomically decrements stock: `UPDATE ProductVariant SET stock = stock - @qty WHERE variant_id = @id AND is_active = 1 AND stock >= @qty`. If `@@ROWCOUNT = 0`, rolls back and returns `409` (out of stock).
     4. If `coupon_code` is provided, locks the `Coupon` row (`WITH (UPDLOCK, HOLDLOCK)`), verifies validity and usage limits (`usage_limit_total`, `usage_limit_per_person`), and allocates `coupon_discount` proportionally across `OrderItem`s (assigning rounding remainder to the largest item).
     5. Computes `subtotal`, `total_discount`, `total_kdv` (extracted from KDV-inclusive net item totals), `shipping_cost`, and `total_price`.
     6. Inserts `[Order]` (`status = 'Pending'`, unique `order_number`), `OrderItem`s (with product/SKU/color/size/price snapshots), and `CouponUsage` (if coupon applied).
     7. Deletes all `CartItem` rows from the user's `Cart`.
 
-    `billing_snapshot` intentionally excludes `tc_no`; that value is stored separately in the Always Encrypted `[Order].billing_tc_no` column and is not part of the API response.
+    `billing_snapshot` intentionally excludes `tc_no`; this demo stores that value separately in the plaintext `[Order].billing_tc_no` column.
 
 - **Success Response (`201`):**
 

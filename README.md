@@ -196,8 +196,8 @@ erDiagram
 - Filtered unique indexes enforce rules that apply only to selected rows, including one primary phone or default address per person, one primary image per product/variant scope, and uniqueness of optional provider transaction IDs, tracking numbers, and review order-item references.
 - Check constraints validate enumerated roles and statuses, non-negative stock and quantities, price ranges, tax values, and JSON validity. SQL triggers enforce cross-table rules that ordinary foreign keys cannot express: coupon codes become immutable after redemption; a review tied to an order must match a delivered purchase; refunds must reference a valid charge; and shipment items must belong to the shipment's order with valid quantities.
 - Checkout treats stock decrement, coupon eligibility and usage limits, order creation, order-item snapshots, and cart clearing as one transaction. Stock updates are conditional on sufficient available stock; coupon rows are locked while usage limits are checked. The order status is updated alongside the payment or shipment transition that changes it.
-- Orders retain shipping and billing JSON snapshots, plus product, SKU, variant, price, and tax snapshots on each order item. Editing a saved address, billing profile, or catalog listing therefore does not rewrite historical orders. The individual tax identifier is kept out of billing JSON.
-- SQL Server Always Encrypted protects `eArchive.tc_no` and `Sales.Order.billing_tc_no` using deterministic AES-256 encryption. The SQL scripts expect the `CEK_Auto1` column encryption key, and the application enables ODBC column encryption. The client must also have access to the configured column master key.
+- Orders retain shipping and billing JSON snapshots, plus product, SKU, variant, price, and tax snapshots on each order item. Editing a saved address, billing profile, or catalog listing therefore does not rewrite historical orders. The individual tax identifier is kept out of billing JSON and stored in separate `CHAR(11)` columns.
+- This demo stores `eArchive.tc_no` and `Sales.Order.billing_tc_no` as plaintext. Do not use this storage approach for production or real customer data.
 
 See [`docs/DB.md`](docs/DB.md) for the complete schema, relationship rules, constraints, indexes, and ER diagram.
 
@@ -236,7 +236,7 @@ The payment and shipment webhook routes use the `X-Webhook-Signature` header and
 - Passwords are hashed with Argon2 before storage. Raw access tokens are signed as JWTs, while their SHA-256 hashes are stored in `Account.Token`; authentication checks the signature, expiry, revocation state, and active account status. Logout revokes the stored token.
 - Email and phone verification codes are generated with a cryptographically secure random source. The database stores keyed HMAC hashes, confirmation uses constant-time comparison, and verification records track expiry and attempts. Both contact methods must be confirmed before login.
 - Services enforce ownership and role checks for account, order, payment, catalog, and administrative operations. Pydantic request models constrain values and pagination parameters.
-- Sensitive tax identifiers use SQL Server Always Encrypted. Database connection configuration enables `ColumnEncryption`; successful use depends on correct SQL Server column-key and client key-store configuration.
+- Tax identifiers are stored as plaintext in this demo. They are validated by the application but are not encrypted at rest; do not use real customer identifiers in a production deployment.
 - Mock provider callbacks are HMAC-SHA256 signed and verified with constant-time comparison. The mock server checks callback and return URL origins against a configured allowlist before it sends outbound callbacks.
 - The application logger redacts extra-context keys that contain terms such as password, secret, token, OTP, credential, authorization, or signature.
 
@@ -276,8 +276,7 @@ This service simulates provider behavior for development and testing. It does no
 
 - Python `3.14` or newer.
 - [uv](https://docs.astral.sh/uv/) for workspace and dependency management.
-- Microsoft SQL Server and Microsoft ODBC Driver 18 for SQL Server. The configured connection uses Windows integrated authentication but include password support (`Trusted_Connection=yes`).
-- The SQL Server Always Encrypted column master key and `CEK_Auto1` referenced by the table scripts, with the application's client environment configured to access the master key.
+- Microsoft SQL Server and Microsoft ODBC Driver 18 for SQL Server. On Linux, configure `DB_USER` and `DB_PASSWORD` for SQL authentication, or explicitly configure Kerberos for integrated authentication.
 
 ### Set up the project
 
@@ -291,15 +290,16 @@ Create `backend/.env` from [`backend/.env.example`](backend/.env.example) and pr
 
 At minimum, configure:
 
-| Setting                                             | Purpose                                                                                         |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `DB_HOST`, `DB_PORT`, `DB_DRIVER`                   | SQL Server connection; the driver defaults to `ODBC Driver 18 for SQL Server`                   |
-| `MAIN_DB_NAME`, `TELEMETRY_DB_NAME`, `LOG_DB_NAME`  | Names of the three SQL Server databases                                                         |
-| `JWT_SECRET_KEY`, `OTP_SECRET_KEY`                  | Application signing and OTP HMAC secrets; each must be at least 32 characters                   |
-| `MOCK_SERVER_URL`                                   | Base URL of the mock service, such as `http://127.0.0.1:8001`                                   |
-| `APP_BASE_URL`                                      | Main application base URL including `/api/v1`, used to build provider callback URLs             |
-| `PAYMENT_WEBHOOK_SECRET`, `SHIPMENT_WEBHOOK_SECRET` | HMAC secrets shared by the main app and mock service; each must be at least 32 characters       |
-| `MOCK_CALLBACK_ALLOWED_ORIGINS`                     | Comma-separated allowed origins for outbound mock callbacks; defaults to localhost on port 8000 |
+| Setting                                             | Purpose                                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `DB_HOST`, `DB_PORT`, `DB_DRIVER`                   | SQL Server connection; the driver defaults to `ODBC Driver 18 for SQL Server`                    |
+| `DB_USER`, `DB_PASSWORD`                            | SQL login credentials; required on Linux unless Kerberos integrated authentication is configured |
+| `MAIN_DB_NAME`, `TELEMETRY_DB_NAME`, `LOG_DB_NAME`  | Names of the three SQL Server databases                                                          |
+| `JWT_SECRET_KEY`, `OTP_SECRET_KEY`                  | Application signing and OTP HMAC secrets; each must be at least 32 characters                    |
+| `MOCK_SERVER_URL`                                   | Base URL of the mock service, such as `http://127.0.0.1:8001`                                    |
+| `APP_BASE_URL`                                      | Main application base URL including `/api/v1`, used to build provider callback URLs              |
+| `PAYMENT_WEBHOOK_SECRET`, `SHIPMENT_WEBHOOK_SECRET` | HMAC secrets shared by the main app and mock service; each must be at least 32 characters        |
+| `MOCK_CALLBACK_ALLOWED_ORIGINS`                     | Comma-separated allowed origins for outbound mock callbacks; defaults to localhost on port 8000  |
 
 `MOCK_INBOX_TOKEN` is optional and protects the mock notification inbox when configured. Optional storefront settings include `BRAND_NAME`, `CONTACT_EMAIL`, `WHATSAPP_PHONE_E164`, `PUBLIC_SITE_URL`, and `APP_ENV`. Never reuse production secrets for local development.
 
@@ -309,7 +309,20 @@ Create `Project-Main`, `Project-Telemetry`, and `Project-Log` in SQL Server. Run
 2. `Project-Telemetry`: [`sql/schema_telemetry.sql`](sql/schema_telemetry.sql), then [`sql/table-telemetry.sql`](sql/table-telemetry.sql).
 3. `Project-Log`: [`sql/table-log.sql`](sql/table-log.sql).
 
-The schema scripts create schemas and transfer legacy `dbo` tables where applicable. The main table script references `CEK_Auto1` for Always Encrypted columns; make sure the required encryption keys are already provisioned. The migration [`sql/migrations/001_order_billing_tc_no.sql`](sql/migrations/001_order_billing_tc_no.sql) adds the encrypted billing identifier column to an existing `Sales.[Order]` table when it is missing; apply it only when upgrading an existing database that needs that change.
+The schema scripts create schemas and transfer legacy `dbo` tables where applicable. Fresh installs store tax identifiers as ordinary `CHAR(11)` values. For an existing database that has Always Encrypted tax-ID columns, stop the app and take a backup before migrating. To preserve existing values, apply [`sql/migrations/003_plaintext_tc_no.sql`](sql/migrations/003_plaintext_tc_no.sql), then run [`sql/migrations/003_decrypt_tc_no.ps1`](sql/migrations/003_decrypt_tc_no.ps1) on Windows under the same user account that can access the current certificate. Install the PowerShell module first with `Install-Module SqlServer -Scope CurrentUser`.
+
+For a disposable demo database only, [`sql/migrations/004_discard_encrypted_tc_no.sql`](sql/migrations/004_discard_encrypted_tc_no.sql) is an alternative that can be run from a SQL client such as Beekeeper Studio, including on Ubuntu. It drops and recreates the encrypted tax-ID columns as plaintext and permanently discards their values; it does not delete orders or other order/payment/shipment history. It refuses to run while any Individual eArchive profile or any non-NULL order billing tax ID remains. If that guard fires, do not bypass it: use the Windows migration to preserve values, or explicitly remove the remaining Individual profiles / tax-ID values only if that loss is acceptable for this demo. After either migration, verify both columns have `encryption_type_desc IS NULL` in `sys.columns` before restarting the app. For example, run this against `Project-Main`; both rows should be returned and show `NULL` for `encryption_type_desc`:
+
+```sql
+SELECT s.name AS schema_name, t.name AS table_name,
+       c.name AS column_name, c.encryption_type_desc
+FROM sys.columns AS c
+JOIN sys.tables AS t ON t.object_id = c.object_id
+JOIN sys.schemas AS s ON s.schema_id = t.schema_id
+WHERE s.name = N'Sales'
+  AND ((t.name = N'eArchive' AND c.name = N'tc_no')
+    OR (t.name = N'Order' AND c.name = N'billing_tc_no'));
+```
 
 ## Running the application
 
@@ -346,7 +359,7 @@ uv run ty check backend/src
 uv run bandit -r backend/src
 ```
 
-The test suite covers API and service domains, SQL Server query compilation, mock payment callbacks, structured logging, and storefront/admin routes. Tests that exercise database behavior use the configured test fixtures; features depending on a real SQL Server instance or configured Always Encrypted keys still require that environment for local integration testing.
+The test suite covers API and service domains, SQL Server query compilation, mock payment callbacks, structured logging, and storefront/admin routes. Tests use configured fixtures; applying the legacy tax-ID decryption migration still requires a Windows client with access to the existing certificate and a SQL Server connection.
 
 ## Documentation
 

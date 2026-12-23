@@ -7,20 +7,19 @@ from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
-import pyodbc
 import pytest
-from sqlalchemy import bindparam
 from sqlalchemy.dialects import mssql
-from sqlalchemy.dialects.mssql import CHAR, VARCHAR
+from sqlalchemy.schema import CreateTable
 
+from src.config.settings import get_db_settings
 from src.database.models.main.main_model import (
     Comment,
     Coupon,
+    EArchive,
     Order,
     Payment,
     ShipmentItem,
 )
-from src.database.repositories.connection import _set_fixed_char_input_sizes
 from src.database.repositories.main.comment_repository import (
     list_comments,
     update_comment,
@@ -133,15 +132,19 @@ async def test_coupon_update_uses_orm_flush_without_sql_server_output() -> None:
     session.execute.assert_not_awaited()
 
 
-def test_fixed_char_binds_use_matching_odbc_input_size() -> None:
-    char_parameter = bindparam("tc_no", type_=CHAR(11, collation="Latin1_General_BIN2"))
-    varchar_parameter = bindparam("customer_type", type_=VARCHAR(15))
-    inputsizes = {char_parameter: str, varchar_parameter: str}
+def test_tax_identifier_columns_are_plaintext_and_driver_does_not_enable_ae() -> None:
+    database_settings = get_db_settings()
+    url = database_settings.build_url("test_main")
 
-    _set_fixed_char_input_sizes(inputsizes, None, "", None, None)
-
-    assert inputsizes[char_parameter] == (pyodbc.SQL_CHAR, 11, 0)
-    assert inputsizes[varchar_parameter] is str
+    assert "ColumnEncryption" not in url.query
+    assert EArchive.__table__.c.tc_no.type.length == 11
+    assert Order.__table__.c.billing_tc_no.type.length == 11
+    assert (
+        "ENCRYPTED WITH"
+        not in str(
+            CreateTable(EArchive.__table__).compile(dialect=mssql.dialect())
+        ).upper()
+    )
 
 
 @pytest.mark.asyncio

@@ -51,7 +51,6 @@ class DatabaseSettings(BaseSettings):
             database=database_name,
             query={
                 "driver": self.DB_DRIVER,
-                "ColumnEncryption": "Enabled",
                 "TrustServerCertificate": "yes",
                 "Trusted_Connection": "yes" if use_windows_auth else "no",
             },

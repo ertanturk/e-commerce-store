@@ -70,12 +70,7 @@ CREATE TABLE [Sales].[eArchive] (
     person_id BIGINT NOT NULL,
     customer_type VARCHAR(15) NOT NULL,
     company_title NVARCHAR(255) NULL,
-    tc_no CHAR(11) COLLATE Latin1_General_BIN2
-        ENCRYPTED WITH (
-            COLUMN_ENCRYPTION_KEY = [CEK_Auto1],
-            ENCRYPTION_TYPE = Deterministic,
-            ALGORITHM = 'AEAD_AES_256_CBC_HMAC_SHA_256'
-        ) NULL,
+    tc_no CHAR(11) COLLATE Latin1_General_BIN2 NULL,
     tax_office NVARCHAR(100) NULL,
     tax_number VARCHAR(10) NULL,
 
@@ -329,12 +324,7 @@ CREATE TABLE [Sales].[Order] (
     total_price DECIMAL(12,2) NOT NULL,
     shipping_address_snapshot NVARCHAR(MAX) NOT NULL,
     billing_snapshot NVARCHAR(MAX) NOT NULL,
-    billing_tc_no CHAR(11) COLLATE Latin1_General_BIN2
-        ENCRYPTED WITH (
-            COLUMN_ENCRYPTION_KEY = [CEK_Auto1],
-            ENCRYPTION_TYPE = Deterministic,
-            ALGORITHM = 'AEAD_AES_256_CBC_HMAC_SHA_256'
-        ) NULL,
+    billing_tc_no CHAR(11) COLLATE Latin1_General_BIN2 NULL,
     created_at DATETIME2 NOT NULL CONSTRAINT DF_Order_CreatedAt DEFAULT SYSUTCDATETIME(),
     updated_at DATETIME2 NULL,
 

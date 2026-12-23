@@ -49,7 +49,7 @@ erDiagram
         BIGINT person_id FK, UK "NOT NULL"
         VARCHAR(15) customer_type "NOT NULL"
         NVARCHAR(255) company_title "NULLABLE"
-        CHAR(11) tc_no "NULLABLE"
+        CHAR(11) tc_no "NULLABLE; plaintext in demo"
         NVARCHAR(100) tax_office "NULLABLE"
         VARCHAR(10) tax_number "NULLABLE"
     }
@@ -185,7 +185,7 @@ erDiagram
         DECIMAL(12,2) total_price "NOT NULL"
         NVARCHAR(MAX) shipping_address_snapshot "NOT NULL"
         NVARCHAR(MAX) billing_snapshot "NOT NULL"
-        CHAR(11) billing_tc_no "NULLABLE; Always Encrypted (deterministic)"
+        CHAR(11) billing_tc_no "NULLABLE; plaintext in demo"
         DATETIME2 created_at "NOT NULL"
         DATETIME2 updated_at "NULLABLE"
     }
@@ -347,7 +347,7 @@ Wishlist(wishlist_id (PK), person_id (FK), created_at, updated_at)
 WishlistItem(wishlist_item_id (PK), wishlist_id (FK), variant_id (FK), added_at)
 Coupon(coupon_id (PK), code, name, description, discount_type, discount_value, max_discount, min_order_amount, usage_limit_total, usage_limit_per_person, valid_from, valid_until, is_active, created_at, updated_at)
 CouponUsage(coupon_usage_id (PK), coupon_id (FK), person_id (FK), order_id (FK), discount_applied, used_at)
-Order(order_id (PK), person_id (FK), order_number, status, subtotal, total_discount, total_kdv, shipping_cost, total_price, shipping_address_snapshot, billing_snapshot, billing_tc_no (Always Encrypted), created_at, updated_at)
+Order(order_id (PK), person_id (FK), order_number, status, subtotal, total_discount, total_kdv, shipping_cost, total_price, shipping_address_snapshot, billing_snapshot, billing_tc_no (plaintext in demo), created_at, updated_at)
 OrderItem(order_item_id (PK), order_id (FK), variant_id (FK), product_name_snapshot, sku_snapshot, color_snapshot, size_snapshot, quantity, base_unit_price, unit_price, coupon_discount, kdv_rate, total_kdv, total_price, created_at, updated_at)
 Payment(payment_id (PK), order_id (FK), parent_payment_id (FK), provider_txn_id, type, method, status, amount, installment_count, failure_reason, paid_at, created_at, updated_at)
 Shipment(shipment_id (PK), order_id (FK), type, carrier, tracking_number, tracking_url, status, shipped_at, delivered_at, created_at, updated_at)
@@ -406,7 +406,8 @@ Event(event_id (PK), session_id (FK), person_id, event_type, page_url, category_
 
 - **Pricing & Tax Convention:** All unit and item prices are KDV-inclusive. `total_kdv` represents the tax portion extracted from KDV-inclusive totals for accounting/e-Archive reporting.
 - **Currency:** all monetary amounts are in Turkish Lira (TRY); the schema is single-currency.
-- **Sensitive data:** `Person.password_hash`, `Token.token_hash` and `Verification.code_hash` store hashes only, never raw values; `eArchive.tc_no` and `[Order].billing_tc_no` use SQL Server Always Encrypted (AES-256). The JSON `billing_snapshot` must not contain `tc_no`.
+- **Sensitive data:** `Person.password_hash`, `Token.token_hash` and `Verification.code_hash` store hashes only, never raw values. In this demo, `eArchive.tc_no` and `[Order].billing_tc_no` are plaintext `CHAR(11)` values; the JSON `billing_snapshot` must not contain `tc_no`. Do not use real tax identifiers in production.
+- **Legacy migration:** Stop the app and back up databases with Always Encrypted tax-ID columns. To preserve values, apply `sql/migrations/003_plaintext_tc_no.sql`, then run `sql/migrations/003_decrypt_tc_no.ps1` on Windows as the certificate-owning account. For a disposable demo database only, `sql/migrations/004_discard_encrypted_tc_no.sql` can instead drop and recreate the tax-ID columns as plaintext from a SQL client; it permanently discards tax-ID values but retains order and related history. This fallback refuses to run if any Individual eArchive profile or non-NULL order billing tax ID remains. Do not bypass those guards; use the preserving migration or explicitly remove remaining data only when that loss is acceptable. Keep the app stopped and verify both columns have `encryption_type_desc IS NULL` in `sys.columns` before restarting.
 - **Concurrency (stock):** checkout decrements stock atomically inside the order transaction.
 - **Concurrency (coupons):** `usage_limit_total` and `usage_limit_per_person` are checked inside the same checkout transaction while holding a row lock on the `Coupon`.
 - **Order status:** `[Order].status` is the single source of truth for the order lifecycle; it is updated in the same transaction as the `Payment` or `Shipment` status change that triggers it.
@@ -547,8 +548,7 @@ Event(event_id (PK), session_id (FK), person_id, event_type, page_url, category_
 - `total_kdv` >= 0 (sum of `OrderItem.total_kdv`).
 - `shipping_cost` >= 0.
 - `total_price` >= 0 (`subtotal` - `total_discount` + `shipping_cost`, which also equals the sum of `OrderItem.total_price` + `shipping_cost`); 0 is allowed for fully discounted orders.
-- `billing_tc_no` is nullable for company billing profiles and is stored with the same deterministic Always Encrypted settings as `eArchive.tc_no`; checkout copies it as a bound value, not into JSON.
-- ODBC connections must enable `ColumnEncryption=Enabled` and have access to the configured column master key.
+- `billing_tc_no` is nullable for company billing profiles and stores the individual tax identifier as plaintext in this demo; checkout copies it as a bound value, not into JSON.
 
 #### OrderItem
 
